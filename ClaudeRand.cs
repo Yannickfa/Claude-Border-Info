@@ -1,4 +1,4 @@
-// ClaudeRand: farbiger Bildschirmrand als Claude-Status.
+// Claude Border Info: farbiger Bildschirmrand als Claude-Status.
 // Eine einzige, offen sichtbare Datei; sie packt nichts aus und versteckt nichts.
 //   ClaudeRand.exe             Doppelklick: fragt, ob installiert werden soll (ausserhalb des Installationsordners)
 //                              bzw. zeigt den Rand (als installierte Kopie)
@@ -27,13 +27,17 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("ClaudeRand")]
+[assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.0.3")]
+[assembly: AssemblyInformationalVersion("1.0.4")]
 
 static class Program
 {
+    // Nur die sichtbaren Namen. Die Datei heisst weiter ClaudeRand.exe, sonst finden
+    // aeltere Versionen keine Updates mehr
+    public const string Name = "Claude Border Info", ShortName = "Border Info";
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -75,13 +79,13 @@ static class Program
             Updater.Release r = Updater.Find();
             if (r != null) { Application.Run(new UpdatePopup(r)); Updater.Finish(); }
             else MessageBox.Show(L.T("upToDate") + "\n" + L.T("version", Updater.Pretty(Updater.Current)),
-                "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                Program.ShortName, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
         catch (Exception e)
         {
             MessageBox.Show(L.T("checkFailed") + "\n\n" + e.GetBaseException().Message,
-                "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Program.ShortName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }
@@ -757,7 +761,7 @@ static class Native
 /// Es werden keine Daten ueber den Nutzer gesendet.
 static class Updater
 {
-    public const string Repo = "Yannickfa/ClaudeRand";
+    public const string Repo = "Yannickfa/Claude-Border-Info";
     const string Asset = "ClaudeRand.exe";
     const int MaxBytes = 20 * 1024 * 1024;
 
@@ -877,7 +881,7 @@ static class Updater
                 if (!Setup.Running(exe)) Process.Start("explorer.exe", "\"" + exe + "\"");
             }
             catch (Exception x) { text += "\n" + x.GetBaseException().Message; }
-            MessageBox.Show(L.T("updateFailed") + "\n\n" + text, "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(L.T("updateFailed") + "\n\n" + text, Program.ShortName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -1060,14 +1064,14 @@ static class L
         { "updateFailed", new[] { "Das Update hat nicht geklappt:", "The update failed:", "La mise à jour a échoué :", "Aggiornamento non riuscito:", "La actualización ha fallado:" } },
         { "retry", new[] { "Nochmal", "Try again", "Réessayer", "Riprova", "Reintentar" } },
         { "blocked", new[] { "Windows oder ein Virenscanner hat die neue Version blockiert. Die alte bleibt.", "Windows or a virus scanner blocked the new version. The old one stays.", "Windows ou un antivirus a bloqué la nouvelle version. L'ancienne reste.", "Windows o un antivirus ha bloccato la nuova versione. Resta la vecchia.", "Windows o un antivirus bloqueó la versión nueva. Se mantiene la anterior." } },
-        { "updated", new[] { "ClaudeRand ist jetzt auf Version {0}.", "ClaudeRand is now on version {0}.", "ClaudeRand est maintenant en version {0}.", "ClaudeRand è ora alla versione {0}.", "ClaudeRand está ahora en la versión {0}." } },
+        { "updated", new[] { "Claude Border Info ist jetzt auf Version {0}.", "Claude Border Info is now on version {0}.", "Claude Border Info est maintenant en version {0}.", "Claude Border Info è ora alla versione {0}.", "Claude Border Info está ahora en la versión {0}." } },
         { "badHash", new[] { "Die Prüfsumme stimmt nicht.", "The checksum does not match.", "La somme de contrôle ne correspond pas.", "Il checksum non corrisponde.", "La suma de comprobación no coincide." } },
         { "badReply", new[] { "Unerwartete Antwort von GitHub.", "Unexpected reply from GitHub.", "Réponse inattendue de GitHub.", "Risposta inattesa da GitHub.", "Respuesta inesperada de GitHub." } },
         { "menu", new[] { "Menü", "Menu", "Menu", "Menu", "Menú" } },
         { "version", new[] { "Version {0}", "Version {0}", "Version {0}", "Versione {0}", "Versión {0}" } },
         { "check", new[] { "Nach Updates suchen", "Check for updates", "Rechercher des mises à jour", "Cerca aggiornamenti", "Buscar actualizaciones" } },
         { "checking", new[] { "Suche nach Updates …", "Checking for updates …", "Recherche de mises à jour …", "Ricerca di aggiornamenti …", "Buscando actualizaciones …" } },
-        { "upToDate", new[] { "ClaudeRand ist aktuell.", "ClaudeRand is up to date.", "ClaudeRand est à jour.", "ClaudeRand è aggiornato.", "ClaudeRand está actualizado." } },
+        { "upToDate", new[] { "Border Info ist aktuell.", "Border Info is up to date.", "Border Info est à jour.", "Border Info è aggiornato.", "Border Info está actualizado." } },
         { "checkFailed", new[] { "Die Suche hat nicht geklappt:", "The check failed:", "La recherche a échoué :", "Ricerca non riuscita:", "La búsqueda ha fallado:" } },
         { "settings", new[] { "Einstellungen", "Settings", "Paramètres", "Impostazioni", "Ajustes" } },
         { "back", new[] { "Zurück", "Back", "Retour", "Indietro", "Atrás" } },
@@ -1150,7 +1154,7 @@ class ClaudeForm : Form
     protected ClaudeForm(int width, int height)
     {
         using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
-        Text = "ClaudeRand";
+        Text = Program.ShortName;
         AutoScaleMode = AutoScaleMode.None;
         Font = new Font("Segoe UI", 9.5f);
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -1582,17 +1586,17 @@ static class Setup
         if (File.Exists(exe))
         {
             DialogResult r = MessageBox.Show(
-                "ClaudeRand ist schon installiert.\n\nJa = aktualisieren\nNein = entfernen",
-                "ClaudeRand", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                "Claude Border Info ist schon installiert.\n\nJa = aktualisieren\nNein = entfernen",
+                Program.Name, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             return r == DialogResult.Yes ? "/install" : r == DialogResult.No ? "/uninstall" : "";
         }
         return MessageBox.Show(
-            "ClaudeRand zeigt am Bildschirmrand, was Claude Code gerade macht.\n\n" +
+            "Claude Border Info zeigt am Bildschirmrand, was Claude Code gerade macht.\n\n" +
             "Das Setup\n" +
             "  - installiert das Programm nach " + dir + "\n" +
             "  - startet es k\u00fcnftig mit Windows\n" +
             "  - tr\u00e4gt Status-Hooks in die Claude-Einstellungen ein\n\nJetzt installieren?",
-            "ClaudeRand", MessageBoxButtons.OKCancel, MessageBoxIcon.Information)
+            Program.Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Information)
             == DialogResult.OK ? "/install" : "";
     }
 
@@ -1622,7 +1626,7 @@ static class Setup
         if (test) { if (autostartError != null) throw new Exception(autostartError); return; }
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey))
         {
-            k.SetValue("DisplayName", "ClaudeRand");
+            k.SetValue("DisplayName", Program.Name);
             k.SetValue("DisplayVersion", Updater.Current);
             k.SetValue("DisplayIcon", exe);
             k.SetValue("InstallLocation", dir);
@@ -1635,14 +1639,14 @@ static class Setup
         Process.Start("explorer.exe", "\"" + exe + "\"");
         if (autostartError != null)
         {
-            Say("ClaudeRand ist installiert und l\u00e4uft, startet aber nicht automatisch mit Windows.\n\n" +
+            Say("Claude Border Info ist installiert und l\u00e4uft, startet aber nicht automatisch mit Windows.\n\n" +
                 "Der Autostart-Eintrag konnte nicht angelegt werden:\n" + autostartError +
-                "\n\nH\u00e4ufige Ursache ist ein Virenscanner. Wenn du ClaudeRand vertraust, lass es dort zu " +
+                "\n\nH\u00e4ufige Ursache ist ein Virenscanner. Wenn du Claude Border Info vertraust, lass es dort zu " +
                 "und starte das Setup erneut.", MessageBoxIcon.Warning);
             return;
         }
         if (updated) { Say(L.T("updated", Updater.Pretty(Updater.Current)), MessageBoxIcon.Information); return; }
-        Say("ClaudeRand ist installiert und l\u00e4uft.\n\nDas Men\u00fc \u00f6ffnest du mit Alt+C (in den Einstellungen \u00e4nderbar).\n\nEntfernen kannst du es in den Windows-Einstellungen unter Apps.",
+        Say("Claude Border Info ist installiert und l\u00e4uft.\n\nDas Men\u00fc \u00f6ffnest du mit Alt+C (in den Einstellungen \u00e4nderbar).\n\nEntfernen kannst du es in den Windows-Einstellungen unter Apps.",
             MessageBoxIcon.Information);
     }
 
@@ -1657,7 +1661,7 @@ static class Setup
             Process.Start(copy, "/uninstall" + (quiet ? " /quiet" : ""));
             return;
         }
-        if (!quiet && MessageBox.Show("ClaudeRand entfernen?", "ClaudeRand",
+        if (!quiet && MessageBox.Show("Claude Border Info entfernen?", Program.Name,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
 
         // Hooks zuerst, damit Claude keine geloeschte Datei mehr aufruft
@@ -1668,7 +1672,7 @@ static class Setup
         if (Directory.Exists(dir)) Retry(delegate { Directory.Delete(dir, true); });
         if (test) return;
         Registry.CurrentUser.DeleteSubKeyTree(RegKey, false);
-        Say("ClaudeRand ist entfernt.", MessageBoxIcon.Information);
+        Say("Claude Border Info ist entfernt.", MessageBoxIcon.Information);
     }
 
     // ---- Claude-Einstellungen -------------------------------------------------
@@ -1908,6 +1912,6 @@ static class Setup
     static void Say(string text, MessageBoxIcon icon)
     {
         if (quiet) (icon != MessageBoxIcon.Information ? Console.Error : Console.Out).WriteLine(text);
-        else MessageBox.Show(text, "ClaudeRand", MessageBoxButtons.OK, icon);
+        else MessageBox.Show(text, Program.Name, MessageBoxButtons.OK, icon);
     }
 }

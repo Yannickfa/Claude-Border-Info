@@ -1,6 +1,8 @@
-# ClaudeRand
+# Claude Border Info
 
 Zeigt am Rand aller Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig.
+
+Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt weiter `ClaudeRand.exe` und der Installationsordner `.claude-rand`.
 
 | Farbe | Bedeutung |
 |---|---|
@@ -41,18 +43,18 @@ Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann n
 
 ### Updates
 
-Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut ClaudeRand in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Fenster mit der Versionsnummer, weiß oder schwarz passend zum hellen oder dunklen Modus von Windows:
+Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut Claude Border Info in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Fenster mit der Versionsnummer, weiß oder schwarz passend zum hellen oder dunklen Modus von Windows:
 
 - **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und ersetzt damit direkt die installierte Datei. Klappt das nicht, bleibt die alte Version.
 - **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
 
-Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es ClaudeRand alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
+Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
 
 Die Version 1.0.0 Beta 1 kann das noch nicht und muss einmal von Hand aktualisiert werden.
 
 ### Virenscanner
 
-Das Programm ist nicht signiert. Manche Virenscanner (z. B. Norton mit „IDP.Generic") halten eine unbekannte, unsignierte Datei allein wegen ihres Verhaltens an, auch wenn kein echter Schädling vorliegt. Wenn du ClaudeRand vertraust:
+Das Programm ist nicht signiert. Manche Virenscanner (z. B. Norton mit „IDP.Generic") halten eine unbekannte, unsignierte Datei allein wegen ihres Verhaltens an, auch wenn kein echter Schädling vorliegt. Wenn du Claude Border Info vertraust:
 
 1. Stelle die Datei aus der Quarantäne wieder her und nimm den Ordner `%USERPROFILE%\.claude-rand` als Ausnahme auf (oder baue das Programm mit `build.ps1` selbst). Schalte den Virenscanner **nicht** ab.
 2. Starte das Setup danach erneut.
@@ -65,7 +67,7 @@ Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Cla
 
 ## Entfernen
 
-In den Windows-Einstellungen unter **Apps > Installierte Apps > ClaudeRand**, oder `ClaudeRand.exe` noch einmal starten und **Nein** wählen.
+In den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `ClaudeRand.exe` noch einmal starten und **Nein** wählen.
 
 ## Selbst bauen
 
@@ -81,8 +83,8 @@ Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `
 
 ### Neue Version veröffentlichen
 
-1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.4`, und bauen.
-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.4`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
+1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.5`, und bauen.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.5`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
 
 Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 
