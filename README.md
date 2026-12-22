@@ -23,9 +23,20 @@ Voraussetzung: Windows 10 oder 11 und die Claude-Desktop-App.
 1. `ClaudeRand.exe` unter **Releases** herunterladen.
 2. Doppelklick. Das Programm fragt, ob es installiert werden soll, und wählt **OK**.
 
-Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROFILE%\.claude-rand`, trägt die Status-Hooks ein und startet künftig mit Windows (Eintrag im Task-Manager unter **Autostart**). Administratorrechte sind nicht nötig. Zum Aktualisieren einfach die neue Datei starten.
+Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROFILE%\.claude-rand`, trägt die Status-Hooks ein und startet künftig mit Windows (Eintrag im Task-Manager unter **Autostart**). Administratorrechte sind nicht nötig.
 
 Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweils mit `/quiet`.
+
+### Updates
+
+Etwa eine Minute nach dem Start mit Windows schaut ClaudeRand einmal in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Fenster mit der Versionsnummer:
+
+- **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und installiert sie.
+- **Jetzt nicht** schließt das Fenster. Beim nächsten Start wird wieder gefragt.
+
+Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es ClaudeRand alle 10 Minuten erneut. Sofort suchen: `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
+
+Die Version 1.0.0 Beta 1 kann das noch nicht und muss einmal von Hand aktualisiert werden.
 
 ### Virenscanner
 
@@ -55,6 +66,13 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 Das Ergebnis liegt im Ordner `dist`.
 
 Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `Yellow`, `Red`, `Green`, `Thickness` (volle Farbe) und `Fade` (Verlauf nach innen). `HideAfter` legt fest, nach wie vielen Sekunden ohne Aufgabe der Rand verschwindet.
+
+### Neue Version veröffentlichen
+
+1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.0-beta.3`, und bauen.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.0-beta.3`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
+
+Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 
 ## Grenzen
 

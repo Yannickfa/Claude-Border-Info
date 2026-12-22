@@ -4,19 +4,23 @@
 //                              bzw. zeigt den Rand (als installierte Kopie)
 //   ClaudeRand.exe /install    installieren oder aktualisieren
 //   ClaudeRand.exe /uninstall  entfernen
+//   ClaudeRand.exe /update     sofort nach einer neuen Version suchen
 //   ClaudeRand.exe hook        wird von Claude Code aufgerufen, liest ein Ereignis von stdin
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -24,6 +28,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("ClaudeRand")]
 [assembly: AssemblyVersion("1.0.0.0")]
+// Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
+[assembly: AssemblyInformationalVersion("1.0.0-beta.2")]
 
 static class Program
 {
@@ -42,6 +48,7 @@ static class Program
             || a0 == "uninstall" || a0 == "/quiet" || a0 == "/test";
         if (asInstaller || (args.Length == 0 && !InInstallDir()))
             return Setup.Run(args);
+        if (a0 == "/update") return CheckNow();
 
         bool first;
         using (new Mutex(true, @"Local\ClaudeRandWatcher", out first))
@@ -51,6 +58,26 @@ static class Program
             Application.Run(new Watcher());
         }
         return 0;
+    }
+
+    /// Update-Suche von Hand, mit Rueckmeldung auch ohne neue Version
+    static int CheckNow()
+    {
+        Application.EnableVisualStyles();
+        try
+        {
+            Updater.Release r = Updater.Find();
+            if (r != null) Application.Run(new UpdatePopup(r));
+            else MessageBox.Show("ClaudeRand ist aktuell (Version " + Updater.Pretty(Updater.Current) + ").",
+                "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return 0;
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show("Die Update-Suche hat nicht geklappt:\n\n" + e.GetBaseException().Message,
+                "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
     }
 
     /// Laeuft diese Datei schon aus dem Installationsordner? Dann ist sie der Waechter.
@@ -307,6 +334,8 @@ class Watcher : ApplicationContext
     public const int Thickness = 2; // volle Farbe direkt am Rand (Pixel)
     public const int Fade = 13;     // danach Verlauf bis ganz durchsichtig (Pixel)
     const int HideAfter = 45;       // ohne laufende Aufgabe den Rand ausblenden (Sekunden)
+    const int UpdateAfter = 60;     // so lange nach dem Start nach Updates suchen (Sekunden)
+    const int UpdateRetry = 600;    // ohne Internet so lange bis zum naechsten Versuch (Sekunden)
     static readonly Color Orange = Color.FromArgb(255, 106, 0);
     static readonly Color Yellow = Color.FromArgb(255, 230, 0);
     static readonly Color Red = Color.FromArgb(255, 0, 30);
@@ -315,6 +344,7 @@ class Watcher : ApplicationContext
     readonly List<Strip> strips = new List<Strip>();
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 250 };
     readonly System.Windows.Forms.Timer pulse = new System.Windows.Forms.Timer { Interval = 80 };
+    readonly System.Windows.Forms.Timer update = new System.Windows.Forms.Timer { Interval = UpdateAfter * 1000 };
     readonly Dictionary<string, SessionState> known = new Dictionary<string, SessionState>();
     readonly Stopwatch idle = Stopwatch.StartNew(); // Zeit seit der letzten laufenden Aufgabe
     string layout = "";
@@ -327,6 +357,29 @@ class Watcher : ApplicationContext
         poll.Tick += delegate { try { Tick(); } catch { } };
         pulse.Tick += delegate { Pulse(); };
         poll.Start();
+        update.Tick += delegate { update.Stop(); CheckForUpdate(); };
+        update.Start();
+    }
+
+    /// Einmal pro Start, im Hintergrund, damit der Rand nicht stockt
+    void CheckForUpdate()
+    {
+        var w = new BackgroundWorker();
+        w.DoWork += delegate(object s, DoWorkEventArgs e)
+        {
+            Updater.Clean();
+            e.Result = Updater.Find();
+        };
+        w.RunWorkerCompleted += delegate(object s, RunWorkerCompletedEventArgs e)
+        {
+            if (e.Error != null) // z. B. noch kein Internet: still spaeter nochmal
+            {
+                update.Interval = UpdateRetry * 1000;
+                update.Start();
+            }
+            else if (e.Result != null) new UpdatePopup((Updater.Release)e.Result).Show();
+        };
+        w.RunWorkerAsync();
     }
 
     void Tick()
@@ -639,6 +692,231 @@ static class Native
     }
 }
 
+/// Sucht im GitHub-Repo nach einer neueren Version und laedt sie auf Wunsch herunter.
+/// Es werden keine Daten ueber den Nutzer gesendet.
+static class Updater
+{
+    const string Repo = "Yannickfa/ClaudeRand";
+    const string Asset = "ClaudeRand.exe";
+    const int MaxBytes = 20 * 1024 * 1024;
+
+    public class Release
+    {
+        public string Version, Url, Sha256;
+    }
+
+    public static string Current
+    {
+        get
+        {
+            return ((AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(
+                Assembly.GetExecutingAssembly(), typeof(AssemblyInformationalVersionAttribute))).InformationalVersion;
+        }
+    }
+
+    /// "1.0.0-beta.2" lesbar machen
+    public static string Pretty(string version)
+    {
+        return version.Replace("-beta.", " Beta ");
+    }
+
+    /// Die neueste passende Version, oder null, wenn schon alles aktuell ist
+    public static Release Find()
+    {
+        string text = Encoding.UTF8.GetString(Fetch("https://api.github.com/repos/" + Repo + "/releases?per_page=30"));
+        var list = Store.Json().DeserializeObject(text) as object[];
+        if (list == null) throw new Exception("Unerwartete Antwort von GitHub.");
+        Release best = null;
+        foreach (object o in list)
+        {
+            var r = o as Dictionary<string, object>;
+            if (r == null || true.Equals(Get(r, "draft"))) continue;
+            string version = (Get(r, "tag_name") as string ?? "").TrimStart('v');
+            if (!Valid(version)) continue;
+            // Vorabversionen nur anbieten, wenn man selbst eine benutzt
+            bool beta = version.Contains("-") || true.Equals(Get(r, "prerelease"));
+            if (beta && !Current.Contains("-")) continue;
+            if (Compare(version, best == null ? Current : best.Version) <= 0) continue;
+            foreach (object a in Get(r, "assets") as object[] ?? new object[0])
+            {
+                var asset = a as Dictionary<string, object>;
+                if (asset == null || Get(asset, "name") as string != Asset) continue;
+                string url = Get(asset, "browser_download_url") as string ?? "";
+                string digest = Get(asset, "digest") as string ?? "";
+                // Ohne Pruefsumme oder von anderswo wird nichts angeboten
+                if (!url.StartsWith("https://github.com/" + Repo + "/releases/download/", StringComparison.Ordinal)
+                    || !digest.StartsWith("sha256:", StringComparison.Ordinal)) continue;
+                best = new Release { Version = version, Url = url, Sha256 = digest.Substring(7) };
+            }
+        }
+        return best;
+    }
+
+    /// Laedt die Datei, prueft sie und liefert ihren Pfad
+    public static string Download(Release r)
+    {
+        byte[] data = Fetch(r.Url);
+        string hash;
+        using (var sha = SHA256.Create())
+            hash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
+        if (!string.Equals(hash, r.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new Exception("Die Pr\u00fcfsumme stimmt nicht.");
+        Directory.CreateDirectory(TempDir);
+        string file = Path.Combine(TempDir, Asset);
+        File.WriteAllBytes(file, data);
+        return file;
+    }
+
+    static string TempDir { get { return Path.Combine(Path.GetTempPath(), "ClaudeRand-Update"); } }
+
+    /// Raeumt die Datei des letzten Updates weg
+    public static void Clean()
+    {
+        try { if (Directory.Exists(TempDir)) Directory.Delete(TempDir, true); } catch { }
+    }
+
+    static byte[] Fetch(string url)
+    {
+        ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+        var q = (HttpWebRequest)WebRequest.Create(url);
+        q.UserAgent = "ClaudeRand"; // GitHub verlangt einen Namen
+        q.Timeout = q.ReadWriteTimeout = 20000;
+        using (WebResponse a = q.GetResponse())
+        using (Stream s = a.GetResponseStream())
+        using (var m = new MemoryStream())
+        {
+            var buffer = new byte[65536];
+            int n;
+            while ((n = s.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                m.Write(buffer, 0, n);
+                if (m.Length > MaxBytes) throw new Exception("Die Antwort ist zu gro\u00df.");
+            }
+            return m.ToArray();
+        }
+    }
+
+    static object Get(Dictionary<string, object> d, string key)
+    {
+        object v;
+        return d.TryGetValue(key, out v) ? v : null;
+    }
+
+    static bool Valid(string v)
+    {
+        return Regex.IsMatch(v, @"^\d{1,6}\.\d{1,6}\.\d{1,6}(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$");
+    }
+
+    /// Groesser 0, wenn a neuer ist. Eine Beta ist aelter als die fertige Version.
+    public static int Compare(string a, string b)
+    {
+        string[] x = a.Split(new[] { '-' }, 2), y = b.Split(new[] { '-' }, 2);
+        int c = CompareParts(x[0], y[0]);
+        if (c != 0) return c;
+        if (x.Length != y.Length) return y.Length - x.Length;
+        return x.Length == 1 ? 0 : CompareParts(x[1], y[1]);
+    }
+
+    static int CompareParts(string a, string b)
+    {
+        string[] x = a.Split('.'), y = b.Split('.');
+        for (int i = 0; i < Math.Min(x.Length, y.Length); i++)
+        {
+            int m, n;
+            bool xn = int.TryParse(x[i], out m), yn = int.TryParse(y[i], out n);
+            int c = xn && yn ? m.CompareTo(n) : xn ? -1 : yn ? 1 : string.CompareOrdinal(x[i], y[i]);
+            if (c != 0) return c;
+        }
+        return x.Length - y.Length;
+    }
+}
+
+/// Kleines Fenster unten rechts: neue Version installieren oder jetzt nicht
+class UpdatePopup : Form
+{
+    readonly Updater.Release release;
+    readonly Label info = new Label();
+    readonly Button install = new Button(), later = new Button();
+
+    public UpdatePopup(Updater.Release r)
+    {
+        release = r;
+        float k;
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f;
+        Func<int, int> px = v => (int)(v * k);
+
+        Text = "ClaudeRand";
+        AutoScaleMode = AutoScaleMode.None;
+        Font = new Font("Segoe UI", 9.5f);
+        BackColor = Color.White;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = MinimizeBox = false;
+        ShowIcon = false;
+        StartPosition = FormStartPosition.Manual;
+        ClientSize = new Size(px(370), px(158));
+
+        var title = new Label
+        {
+            Text = "Neues Update verf\u00fcgbar",
+            Font = new Font("Segoe UI Semibold", 12.5f),
+            Bounds = new Rectangle(px(16), px(14), px(338), px(28))
+        };
+        info.Bounds = new Rectangle(px(16), px(46), px(338), px(58));
+        info.Text = "Neue Version: " + Updater.Pretty(r.Version)
+            + "\nInstalliert: " + Updater.Pretty(Updater.Current);
+        install.Text = "Installieren";
+        install.Bounds = new Rectangle(px(118), px(112), px(114), px(32));
+        later.Text = "Jetzt nicht";
+        later.Bounds = new Rectangle(px(240), px(112), px(114), px(32));
+        install.Click += delegate { Start(); };
+        later.Click += delegate { Close(); };
+        CancelButton = later;
+        Controls.AddRange(new Control[] { title, info, install, later });
+
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        Location = new Point(area.Right - Width - px(24), area.Bottom - Height - px(24));
+    }
+
+    // Beim Tippen nicht den Fokus wegnehmen
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams p = base.CreateParams;
+            p.ExStyle |= 0x8; // TOPMOST
+            return p;
+        }
+    }
+
+    void Start()
+    {
+        install.Enabled = later.Enabled = false;
+        info.Text = "Version " + Updater.Pretty(release.Version) + " wird heruntergeladen \u2026";
+        var w = new BackgroundWorker();
+        w.DoWork += delegate(object s, DoWorkEventArgs e) { e.Result = Updater.Download(release); };
+        w.RunWorkerCompleted += delegate(object s, RunWorkerCompletedEventArgs e)
+        {
+            if (IsDisposed) return; // Fenster inzwischen geschlossen
+            try
+            {
+                if (e.Error != null) throw e.Error;
+                // Die neue Datei installiert sich selbst, beendet diese hier und startet neu
+                Process.Start(new ProcessStartInfo((string)e.Result, "/install") { UseShellExecute = false });
+                Close();
+            }
+            catch (Exception x)
+            {
+                info.Text = "Das Update hat nicht geklappt:\n" + x.GetBaseException().Message;
+                install.Text = "Nochmal";
+                install.Enabled = later.Enabled = true;
+            }
+        };
+        w.RunWorkerAsync();
+    }
+}
+
 /// Installiert, aktualisiert und entfernt ClaudeRand fuer den angemeldeten Nutzer.
 /// Kopiert dafuer diese laufende Datei selbst, ohne etwas auszupacken.
 static class Setup
@@ -738,7 +1016,7 @@ static class Setup
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey))
         {
             k.SetValue("DisplayName", "ClaudeRand");
-            k.SetValue("DisplayVersion", Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+            k.SetValue("DisplayVersion", Updater.Current);
             k.SetValue("DisplayIcon", exe);
             k.SetValue("InstallLocation", dir);
             k.SetValue("UninstallString", "\"" + exe + "\" /uninstall");
