@@ -304,8 +304,8 @@ static class Hook
 
 class Watcher : ApplicationContext
 {
-    public const int Thickness = 6; // volle Farbe direkt am Rand (Pixel)
-    public const int Fade = 40;     // danach Verlauf bis ganz durchsichtig (Pixel)
+    public const int Thickness = 3; // volle Farbe direkt am Rand (Pixel)
+    public const int Fade = 20;     // danach Verlauf bis ganz durchsichtig (Pixel)
     static readonly Color Orange = Color.FromArgb(255, 106, 0);
     static readonly Color Yellow = Color.FromArgb(255, 230, 0);
     static readonly Color Red = Color.FromArgb(255, 0, 30);
