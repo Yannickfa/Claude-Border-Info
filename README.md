@@ -18,18 +18,20 @@ Schlägt nur ein einzelner Befehl fehl und Claude arbeitet weiter, bleibt der Ra
 
 Voraussetzung: Windows 10 oder 11 und die Claude-Desktop-App.
 
-1. `ClaudeRand-Setup.exe` unter **Releases** herunterladen und starten.
-2. Der Installer ist nicht signiert. Falls Windows warnt: **Weitere Informationen**, dann **Trotzdem ausführen**.
+1. `ClaudeRand.exe` unter **Releases** herunterladen.
+2. Doppelklick. Das Programm fragt, ob es installiert werden soll, und wählt **OK**.
 
-3. Manche Virenscanner (z. B. Norton 360) halten unbekannte, unsignierte Programme an, die einen Autostart einrichten. Gib die Datei nur frei, wenn du ihr vertraust, oder baue sie selbst (siehe unten).
+Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROFILE%\.claude-rand`, trägt die Status-Hooks ein und startet künftig mit Windows. Administratorrechte sind nicht nötig. Zum Aktualisieren einfach die neue Datei starten.
 
-Administratorrechte sind nicht nötig. Zum Aktualisieren einfach das neue Setup starten.
+Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweils mit `/quiet`.
 
-Das Setup lässt sich auch ohne Fenster ausführen: `ClaudeRand-Setup.exe /quiet`
+### Virenscanner
+
+Das Programm ist nicht signiert und richtet einen Autostart ein. Manche Virenscanner (z. B. Norton mit „IDP.Generic") halten so etwas allein wegen des Verhaltens an, auch wenn kein echter Schädling vorliegt. Wenn du ClaudeRand vertraust, stelle die Datei wieder her und nimm den Ordner `%USERPROFILE%\.claude-rand` als Ausnahme auf, oder baue das Programm mit `build.ps1` selbst. Schalte den Virenscanner nicht ab.
 
 ## Entfernen
 
-In den Windows-Einstellungen unter **Apps > Installierte Apps > ClaudeRand**, oder das Setup noch einmal starten und **Nein** wählen.
+In den Windows-Einstellungen unter **Apps > Installierte Apps > ClaudeRand**, oder `ClaudeRand.exe` noch einmal starten und **Nein** wählen.
 
 ## Selbst bauen
 
@@ -41,12 +43,12 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 Das Ergebnis liegt im Ordner `dist`.
 
-Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `Yellow`, `Red`, `Green`, `Thickness` (volle Farbe) und `Fade` (Verlauf).
+Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `Yellow`, `Red`, `Green`, `Thickness` (volle Farbe) und `Fade` (Verlauf nach innen).
 
 ## Grenzen
 
 - Nur Claude-Code-Sitzungen melden ihren Status, normale Chats nicht.
-- Nach dem Klick auf „Erlauben“ bleibt der Rand gelb, bis der erlaubte Befehl fertig ist.
+- Nach dem Klick auf „Erlauben" bleibt der Rand gelb, bis der erlaubte Befehl fertig ist.
 - Spiele im exklusiven Vollbild können den Rand überdecken.
 
 ## Wo was liegt
