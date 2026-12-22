@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ClaudeRand")]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 static class Program
 {
@@ -54,9 +54,13 @@ static class Program
         bool first;
         using (new Mutex(true, @"Local\ClaudeRandWatcher", out first))
         {
-            if (!first) return 0;
-            Application.EnableVisualStyles();
-            Application.Run(new Watcher());
+            // Laeuft schon: dort das Menue oeffnen. So kommt man auch ohne Tastenkombination hin
+            using (var open = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ClaudeRandMenu"))
+            {
+                if (!first) { open.Set(); return 0; }
+                Application.EnableVisualStyles();
+                Application.Run(new Watcher(open));
+            }
         }
         return 0;
     }
@@ -69,13 +73,13 @@ static class Program
         {
             Updater.Release r = Updater.Find();
             if (r != null) Application.Run(new UpdatePopup(r));
-            else MessageBox.Show("ClaudeRand ist aktuell (Version " + Updater.Pretty(Updater.Current) + ").",
+            else MessageBox.Show(L.T("upToDate") + "\n" + L.T("version", Updater.Pretty(Updater.Current)),
                 "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
         catch (Exception e)
         {
-            MessageBox.Show("Die Update-Suche hat nicht geklappt:\n\n" + e.GetBaseException().Message,
+            MessageBox.Show(L.T("checkFailed") + "\n\n" + e.GetBaseException().Message,
                 "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
@@ -349,6 +353,9 @@ class Watcher : ApplicationContext
     readonly System.Windows.Forms.Timer update = new System.Windows.Forms.Timer { Interval = UpdateAfter * 1000 };
     readonly Dictionary<string, SessionState> known = new Dictionary<string, SessionState>();
     readonly Stopwatch idle = Stopwatch.StartNew(); // Zeit seit der letzten laufenden Aufgabe
+    readonly EventWaitHandle openMenu;
+    readonly Hotkey hotkey;
+    MenuForm menu;
     UpdatePopup popup;
     string offered; // schon gezeigte Version: nach "Jetzt nicht" erst beim naechsten Start wieder fragen
     string layout = "";
@@ -356,8 +363,11 @@ class Watcher : ApplicationContext
     bool windowOpen;
     Color? shown;
 
-    public Watcher()
+    public Watcher(EventWaitHandle open)
     {
+        openMenu = open;
+        hotkey = new Hotkey(ToggleMenu);
+        hotkey.Set(Config.Current.mods, Config.Current.key);
         poll.Tick += delegate { try { Tick(); } catch { } };
         pulse.Tick += delegate { Pulse(); };
         poll.Start();
@@ -365,10 +375,30 @@ class Watcher : ApplicationContext
         update.Start();
     }
 
+    bool PopupOpen { get { return popup != null && !popup.IsDisposed; } }
+
+    void ToggleMenu()
+    {
+        if (menu != null && !menu.IsDisposed) { menu.Close(); return; }
+        menu = new MenuForm(hotkey, Offer);
+        menu.PlaceAbove(popup);
+        menu.Show();
+        menu.Activate();
+    }
+
+    void Offer(Updater.Release r)
+    {
+        if (PopupOpen) { popup.Activate(); return; } // laedt vielleicht gerade herunter
+        offered = r.Version;
+        popup = new UpdatePopup(r);
+        popup.PlaceAbove(menu);
+        popup.Show();
+    }
+
     /// Im Hintergrund, damit der Rand nicht stockt
     void CheckForUpdate()
     {
-        if (popup != null && !popup.IsDisposed) // Fenster ist noch offen
+        if (PopupOpen)
         {
             update.Interval = UpdateEvery * 1000;
             update.Start();
@@ -386,16 +416,14 @@ class Watcher : ApplicationContext
             update.Interval = (e.Error != null ? UpdateRetry : UpdateEvery) * 1000;
             update.Start();
             var r = e.Error == null ? (Updater.Release)e.Result : null;
-            if (r == null || r.Version == offered) return;
-            offered = r.Version;
-            popup = new UpdatePopup(r);
-            popup.Show();
+            if (r != null && r.Version != offered && !PopupOpen) Offer(r);
         };
         w.RunWorkerAsync();
     }
 
     void Tick()
     {
+        if (openMenu.WaitOne(0)) ToggleMenu();
         bool second = ticks++ % 4 == 0;
         if (second)
         {
@@ -627,6 +655,8 @@ static class Native
         UpdateLayeredWindow(h, IntPtr.Zero, ref pos, ref size, dc, ref src, 0, ref blend, 2);
     }
 
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h, int id, int mods, int key);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
     /// Titelleiste einfaerben; was die Windows-Version nicht kennt, ignoriert sie
@@ -719,7 +749,7 @@ static class Native
 /// Es werden keine Daten ueber den Nutzer gesendet.
 static class Updater
 {
-    const string Repo = "Yannickfa/ClaudeRand";
+    public const string Repo = "Yannickfa/ClaudeRand";
     const string Asset = "ClaudeRand.exe";
     const int MaxBytes = 20 * 1024 * 1024;
 
@@ -748,7 +778,7 @@ static class Updater
     {
         string text = Encoding.UTF8.GetString(Fetch("https://api.github.com/repos/" + Repo + "/releases?per_page=30"));
         var list = Store.Json().DeserializeObject(text) as object[];
-        if (list == null) throw new Exception("Unerwartete Antwort von GitHub.");
+        if (list == null) throw new Exception(L.T("badReply"));
         Release best = null;
         foreach (object o in list)
         {
@@ -783,7 +813,7 @@ static class Updater
         using (var sha = SHA256.Create())
             hash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
         if (!string.Equals(hash, r.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new Exception("Die Pr\u00fcfsumme stimmt nicht.");
+            throw new Exception(L.T("badHash"));
         Directory.CreateDirectory(TempDir);
         string file = Path.Combine(TempDir, Asset);
         File.WriteAllBytes(file, data);
@@ -813,7 +843,7 @@ static class Updater
             while ((n = s.Read(buffer, 0, buffer.Length)) > 0)
             {
                 m.Write(buffer, 0, n);
-                if (m.Length > MaxBytes) throw new Exception("Die Antwort ist zu gro\u00df.");
+                if (m.Length > MaxBytes) throw new Exception(L.T("badReply"));
             }
             return m.ToArray();
         }
@@ -883,7 +913,8 @@ static class Theme
 class ClaudeButton : Button
 {
     readonly bool main;
-    bool hover, down;
+    protected bool hover;
+    bool down;
 
     public ClaudeButton(bool isMain) { main = isMain; Cursor = Cursors.Hand; }
 
@@ -921,20 +952,140 @@ class ClaudeButton : Button
     }
 }
 
-/// Kleines Fenster unten rechts: neue Version installieren oder jetzt nicht
-class UpdatePopup : Form
+/// Einstellungen des Nutzers, liegen neben dem Programm
+class Config
 {
-    readonly Updater.Release release;
-    readonly Label info = new Label();
-    readonly Button install = new ClaudeButton(true), later = new ClaudeButton(false);
+    public string language = "auto"; // auto oder ein Kuerzel aus L.Codes
+    public int mods = Hotkey.Alt;
+    public int key = (int)Keys.C;
 
-    public UpdatePopup(Updater.Release r)
+    static readonly string FilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json");
+    static Config current;
+
+    [ScriptIgnore]
+    public static Config Current { get { return current ?? (current = Load()); } }
+
+    static Config Load()
     {
-        release = r;
-        float k;
-        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f;
-        Func<int, int> px = v => (int)(v * k);
+        Config c = null;
+        try { c = Store.Json().Deserialize<Config>(File.ReadAllText(FilePath)); } catch { }
+        if (c == null) c = new Config();
+        if (Array.IndexOf(L.Codes, c.language) < 0) c.language = "auto";
+        if (!Hotkey.Valid(c.mods, (Keys)c.key)) { c.mods = Hotkey.Alt; c.key = (int)Keys.C; }
+        return c;
+    }
 
+    public void Save()
+    {
+        File.WriteAllText(FilePath, Store.Json().Serialize(this), new UTF8Encoding(false));
+    }
+}
+
+/// Texte von Menue und Update-Fenster
+static class L
+{
+    public static readonly string[] Codes = { "de", "en", "fr", "it", "es" };
+    public static readonly string[] Names = { "Deutsch", "English", "Français", "Italiano", "Español" };
+
+    static readonly Dictionary<string, string[]> texts = new Dictionary<string, string[]>
+    {
+        { "updateTitle", new[] { "Neues Update verfügbar", "New update available", "Nouvelle mise à jour disponible", "Nuovo aggiornamento disponibile", "Nueva actualización disponible" } },
+        { "newVersion", new[] { "Neue Version: {0}", "New version: {0}", "Nouvelle version : {0}", "Nuova versione: {0}", "Nueva versión: {0}" } },
+        { "installed", new[] { "Installiert: {0}", "Installed: {0}", "Installée : {0}", "Installata: {0}", "Instalada: {0}" } },
+        { "install", new[] { "Installieren", "Install", "Installer", "Installa", "Instalar" } },
+        { "later", new[] { "Jetzt nicht", "Not now", "Pas maintenant", "Non ora", "Ahora no" } },
+        { "loading", new[] { "Version {0} wird heruntergeladen …", "Downloading version {0} …", "Téléchargement de la version {0} …", "Download della versione {0} …", "Descargando la versión {0} …" } },
+        { "updateFailed", new[] { "Das Update hat nicht geklappt:", "The update failed:", "La mise à jour a échoué :", "Aggiornamento non riuscito:", "La actualización ha fallado:" } },
+        { "retry", new[] { "Nochmal", "Try again", "Réessayer", "Riprova", "Reintentar" } },
+        { "badHash", new[] { "Die Prüfsumme stimmt nicht.", "The checksum does not match.", "La somme de contrôle ne correspond pas.", "Il checksum non corrisponde.", "La suma de comprobación no coincide." } },
+        { "badReply", new[] { "Unerwartete Antwort von GitHub.", "Unexpected reply from GitHub.", "Réponse inattendue de GitHub.", "Risposta inattesa da GitHub.", "Respuesta inesperada de GitHub." } },
+        { "menu", new[] { "Menü", "Menu", "Menu", "Menu", "Menú" } },
+        { "version", new[] { "Version {0}", "Version {0}", "Version {0}", "Versione {0}", "Versión {0}" } },
+        { "check", new[] { "Nach Updates suchen", "Check for updates", "Rechercher des mises à jour", "Cerca aggiornamenti", "Buscar actualizaciones" } },
+        { "checking", new[] { "Suche nach Updates …", "Checking for updates …", "Recherche de mises à jour …", "Ricerca di aggiornamenti …", "Buscando actualizaciones …" } },
+        { "upToDate", new[] { "ClaudeRand ist aktuell.", "ClaudeRand is up to date.", "ClaudeRand est à jour.", "ClaudeRand è aggiornato.", "ClaudeRand está actualizado." } },
+        { "checkFailed", new[] { "Die Suche hat nicht geklappt:", "The check failed:", "La recherche a échoué :", "Ricerca non riuscita:", "La búsqueda ha fallado:" } },
+        { "settings", new[] { "Einstellungen", "Settings", "Paramètres", "Impostazioni", "Ajustes" } },
+        { "back", new[] { "Zurück", "Back", "Retour", "Indietro", "Atrás" } },
+        { "language", new[] { "Sprache", "Language", "Langue", "Lingua", "Idioma" } },
+        { "auto", new[] { "Wie Windows", "Same as Windows", "Comme Windows", "Come Windows", "Como Windows" } },
+        { "hotkey", new[] { "Tastenkombination", "Keyboard shortcut", "Raccourci clavier", "Scorciatoia", "Atajo de teclado" } },
+        { "press", new[] { "Tasten drücken …", "Press keys …", "Appuyez …", "Premi i tasti …", "Pulsa las teclas …" } },
+        { "keyRule", new[] { "Alt oder Strg+Umschalt mit Buchstabe, Zahl oder F-Taste. Esc bricht ab.\nKeine Reaktion? Dann ist sie schon belegt.", "Alt or Ctrl+Shift with a letter, number or F key. Esc cancels.\nNo reaction? Then it is already in use.", "Alt ou Ctrl+Maj avec une lettre, un chiffre ou une touche F. Échap annule.\nAucune réaction ? Il est déjà utilisé.", "Alt o Ctrl+Maiusc con una lettera, un numero o un tasto F. Esc annulla.\nNessuna reazione? È già in uso.", "Alt o Ctrl+Mayús con una letra, un número o una tecla F. Esc cancela.\n¿No reacciona? Ya está en uso." } },
+        { "keyTaken", new[] { "{0} benutzt schon ein anderes Programm.", "{0} is already used by another program.", "{0} est déjà utilisé par un autre programme.", "{0} è già usata da un altro programma.", "{0} ya lo usa otro programa." } },
+        { "saveFailed", new[] { "Speichern hat nicht geklappt:", "Saving failed:", "L'enregistrement a échoué :", "Salvataggio non riuscito:", "No se pudo guardar:" } },
+        { "ctrl", new[] { "Strg", "Ctrl", "Ctrl", "Ctrl", "Ctrl" } },
+        { "shift", new[] { "Umschalt", "Shift", "Maj", "Maiusc", "Mayús" } }
+    };
+
+    static int Index
+    {
+        get
+        {
+            string c = Config.Current.language;
+            if (c == "auto") c = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            int i = Array.IndexOf(Codes, c);
+            return i < 0 ? 1 : i; // unbekannte Sprache: Englisch
+        }
+    }
+
+    public static string T(string key) { return texts[key][Index]; }
+    public static string T(string key, string value) { return string.Format(T(key), value); }
+}
+
+/// Tastenkombination, die in ganz Windows gilt
+class Hotkey : NativeWindow
+{
+    public const int Alt = 1, Ctrl = 2, Shift = 4; // Werte von RegisterHotKey
+    readonly Action pressed;
+
+    public Hotkey(Action onPressed)
+    {
+        pressed = onPressed;
+        CreateHandle(new CreateParams());
+    }
+
+    /// false, wenn ein anderes Programm die Kombination schon hat
+    public bool Set(int mods, int key)
+    {
+        Clear();
+        return Native.RegisterHotKey(Handle, 1, mods | 0x4000, key); // MOD_NOREPEAT
+    }
+
+    public void Clear() { Native.UnregisterHotKey(Handle, 1); }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x312) pressed(); // WM_HOTKEY
+        else base.WndProc(ref m);
+    }
+
+    /// Nur Kombinationen, die nichts Wichtiges wegnehmen (Strg+C, AltGr-Zeichen wie @, Alt+F4)
+    public static bool Valid(int mods, Keys k)
+    {
+        bool key = (k >= Keys.A && k <= Keys.Z) || (k >= Keys.D0 && k <= Keys.D9) || (k >= Keys.F1 && k <= Keys.F12);
+        bool mod = mods == Alt || mods == (Alt | Shift) || mods == (Ctrl | Shift);
+        return key && mod && !(mods == Alt && k == Keys.F4);
+    }
+
+    public static string Name(int mods, int key)
+    {
+        string s = ((Keys)key).ToString();
+        if (key >= (int)Keys.D0 && key <= (int)Keys.D9) s = s.Substring(1);
+        return ((mods & Ctrl) != 0 ? L.T("ctrl") + " + " : "") + ((mods & Alt) != 0 ? "Alt + " : "")
+            + ((mods & Shift) != 0 ? L.T("shift") + " + " : "") + s;
+    }
+}
+
+/// Gemeinsames Aussehen von Menue und Update-Fenster: unten rechts, Claude-Farben, hell oder dunkel
+class ClaudeForm : Form
+{
+    readonly float scale;
+    protected readonly Label title = new Label(), info = new Label();
+
+    protected ClaudeForm(int width, int height)
+    {
+        using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
         Text = "ClaudeRand";
         AutoScaleMode = AutoScaleMode.None;
         Font = new Font("Segoe UI", 9.5f);
@@ -942,28 +1093,33 @@ class UpdatePopup : Form
         MaximizeBox = MinimizeBox = false;
         ShowIcon = false;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(px(370), px(158));
+        ClientSize = new Size(Px(width), Px(height));
+        title.Font = new Font("Georgia", 14f);
+        title.Bounds = Box(16, 14, width - 32, 28);
+        info.Bounds = Box(16, 46, width - 32, 58);
+        Controls.Add(title);
+        Controls.Add(info);
+    }
 
-        var title = new Label
-        {
-            Text = "Neues Update verf\u00fcgbar",
-            Font = new Font("Georgia", 14f),
-            Bounds = new Rectangle(px(16), px(14), px(338), px(28))
-        };
-        info.Bounds = new Rectangle(px(16), px(46), px(338), px(58));
-        info.Text = "Neue Version: " + Updater.Pretty(r.Version)
-            + "\nInstalliert: " + Updater.Pretty(Updater.Current);
-        install.Text = "Installieren";
-        install.Bounds = new Rectangle(px(118), px(112), px(114), px(32));
-        later.Text = "Jetzt nicht";
-        later.Bounds = new Rectangle(px(240), px(112), px(114), px(32));
-        install.Click += delegate { Start(); };
-        later.Click += delegate { Close(); };
-        CancelButton = later;
-        Controls.AddRange(new Control[] { title, info, install, later });
+    int Px(int v) { return (int)(v * scale); }
+    protected Rectangle Box(int x, int y, int w, int h) { return new Rectangle(Px(x), Px(y), Px(w), Px(h)); }
 
+    /// Unten rechts, oder ueber einem Fenster, das dort schon offen ist
+    public void PlaceAbove(Form other)
+    {
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        Location = new Point(area.Right - Width - px(24), area.Bottom - Height - px(24));
+        int bottom = other != null && !other.IsDisposed && other.Visible ? other.Top - Px(12) : area.Bottom - Px(24);
+        Location = new Point(area.Right - Width - Px(24), bottom - Height);
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams p = base.CreateParams;
+            p.ExStyle |= 0x8; // TOPMOST
+            return p;
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -987,24 +1143,294 @@ class UpdatePopup : Form
         Native.CaptionColor(Handle, Theme.Back, Theme.Ink, Theme.Dark);
         Invalidate(true);
     }
+}
+
+/// Das GitHub-Logo als Knopf
+class LogoButton : ClaudeButton
+{
+    // Offizielles Logo (Octicons, 16 x 16), nur M, C, c und z
+    const string Mark = "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49"
+        + "-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82"
+        + ".72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15"
+        + "-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27"
+        + " 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95"
+        + ".29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38C13.71 14.53 16 11.54 16 8c0-4.42-3.58-8-8-8z";
+
+    public LogoButton() : base(false) { AccessibleName = "GitHub"; }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(Theme.Back);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float size = Math.Min(Width, Height) * 0.8f;
+        if (Focused && ShowFocusCues)
+            using (var pen = new Pen(Theme.Ink, 2)) g.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
+        using (GraphicsPath path = Shape())
+        using (var brush = new SolidBrush(hover ? Theme.Clay : Theme.Ink))
+        {
+            g.TranslateTransform((Width - size) / 2, (Height - size) / 2);
+            g.ScaleTransform(size / 16, size / 16);
+            g.FillPath(brush, path);
+        }
+    }
+
+    static GraphicsPath Shape()
+    {
+        var path = new GraphicsPath();
+        PointF at = PointF.Empty;
+        foreach (Match part in Regex.Matches(Mark, @"([MCc])([^MCcz]*)"))
+        {
+            var n = new List<float>();
+            foreach (Match m in Regex.Matches(part.Groups[2].Value, @"-?(\d+\.?\d*|\.\d+)"))
+                n.Add(float.Parse(m.Value, CultureInfo.InvariantCulture));
+            if (part.Groups[1].Value == "M") { at = new PointF(n[0], n[1]); continue; }
+            bool rel = part.Groups[1].Value == "c";
+            for (int i = 0; i + 5 < n.Count; i += 6)
+            {
+                float x = rel ? at.X : 0, y = rel ? at.Y : 0;
+                var end = new PointF(x + n[i + 4], y + n[i + 5]);
+                path.AddBezier(at, new PointF(x + n[i], y + n[i + 1]), new PointF(x + n[i + 2], y + n[i + 3]), end);
+                at = end;
+            }
+        }
+        path.CloseFigure();
+        return path;
+    }
+}
+
+/// Das Menue: Updates suchen, GitHub, Einstellungen
+class MenuForm : ClaudeForm
+{
+    readonly Hotkey hotkey;
+    readonly Action<Updater.Release> found;
+    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), hint = new Label();
+    readonly ClaudeButton check = new ClaudeButton(true), settings = new ClaudeButton(false),
+        language = new ClaudeButton(false), keys = new ClaudeButton(false), back = new ClaudeButton(false);
+    readonly LogoButton logo = new LogoButton();
+    string status = "", problem = "";
+    bool inSettings, checking, recording, closing;
+
+    public MenuForm(Hotkey h, Action<Updater.Release> onFound) : base(370, 240)
+    {
+        hotkey = h;
+        found = onFound;
+        check.Bounds = Box(16, 122, 338, 36);
+        languageLabel.Bounds = Box(16, 52, 150, 32);
+        language.Bounds = Box(170, 52, 184, 32);
+        hotkeyLabel.Bounds = Box(16, 92, 150, 32);
+        keys.Bounds = Box(170, 92, 184, 32);
+        hint.Bounds = Box(16, 132, 338, 58);
+        logo.Bounds = Box(16, 194, 32, 32);
+        settings.Bounds = back.Bounds = Box(214, 194, 140, 32);
+        languageLabel.TextAlign = hotkeyLabel.TextAlign = ContentAlignment.MiddleLeft;
+
+        check.Click += delegate { Check(); };
+        logo.Click += delegate { OpenGitHub(); };
+        settings.Click += delegate { Switch(true); };
+        back.Click += delegate { Switch(false); };
+        language.Click += delegate { ChooseLanguage(); };
+        keys.Click += delegate { if (recording) StopRecording(); else Record(); };
+        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, hint, logo, settings, back });
+        Switch(false);
+    }
+
+    void Switch(bool toSettings)
+    {
+        if (recording) StopRecording();
+        inSettings = toSettings;
+        problem = "";
+        info.Visible = check.Visible = settings.Visible = !inSettings;
+        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = hint.Visible = back.Visible = inSettings;
+        ActiveControl = inSettings ? back : check;
+        Fill();
+    }
+
+    /// Alle Texte setzen, auch nach einem Sprachwechsel
+    void Fill()
+    {
+        title.Text = L.T(inSettings ? "settings" : "menu");
+        info.Text = L.T("version", Updater.Pretty(Updater.Current)) + "\n" + status;
+        check.Text = L.T(checking ? "checking" : "check");
+        check.Enabled = !checking;
+        settings.Text = L.T("settings");
+        back.Text = L.T("back");
+        languageLabel.Text = L.T("language");
+        int i = Array.IndexOf(L.Codes, Config.Current.language);
+        language.Text = i < 0 ? L.T("auto") : L.Names[i];
+        hotkeyLabel.Text = L.T("hotkey");
+        keys.Text = recording ? L.T("press") : Hotkey.Name(Config.Current.mods, Config.Current.key);
+        hint.Text = problem != "" ? problem : recording ? L.T("keyRule") : "";
+    }
+
+    void Check()
+    {
+        checking = true;
+        status = "";
+        Fill();
+        var w = new BackgroundWorker();
+        w.DoWork += delegate(object s, DoWorkEventArgs e) { e.Result = Updater.Find(); };
+        w.RunWorkerCompleted += delegate(object s, RunWorkerCompletedEventArgs e)
+        {
+            checking = false;
+            if (e.Error == null && e.Result != null)
+            {
+                if (!IsDisposed) Close();
+                found((Updater.Release)e.Result);
+                return;
+            }
+            if (IsDisposed) return;
+            status = e.Error == null ? L.T("upToDate") : L.T("checkFailed") + " " + e.Error.GetBaseException().Message;
+            Fill();
+        };
+        w.RunWorkerAsync();
+    }
+
+    void OpenGitHub()
+    {
+        try { Process.Start("https://github.com/" + Updater.Repo); }
+        catch (Exception x) { status = problem = x.GetBaseException().Message; Fill(); }
+    }
+
+    void ChooseLanguage()
+    {
+        if (recording) StopRecording();
+        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Font, Renderer = new MenuRenderer() };
+        AddLanguage(menu, "auto", L.T("auto"));
+        for (int i = 0; i < L.Codes.Length; i++) AddLanguage(menu, L.Codes[i], L.Names[i]);
+        menu.Closed += delegate { BeginInvoke(new Action(menu.Dispose)); };
+        menu.Show(language, 0, language.Height);
+    }
+
+    void AddLanguage(ContextMenuStrip menu, string code, string name)
+    {
+        var item = new ToolStripMenuItem(name) { AutoSize = false, Size = new Size(language.Width - 4, language.Height) };
+        if (code == Config.Current.language) item.Font = new Font(Font, FontStyle.Bold);
+        item.Click += delegate
+        {
+            Config.Current.language = code;
+            status = "";
+            Save();
+        };
+        menu.Items.Add(item);
+    }
+
+    void Save()
+    {
+        problem = "";
+        try { Config.Current.Save(); }
+        catch (Exception x) { problem = L.T("saveFailed") + " " + x.GetBaseException().Message; }
+        Fill();
+    }
+
+    void Record()
+    {
+        hotkey.Clear(); // damit auch die jetzige Kombination hier ankommt
+        recording = true;
+        problem = "";
+        Fill();
+    }
+
+    void StopRecording()
+    {
+        recording = false;
+        hotkey.Set(Config.Current.mods, Config.Current.key);
+        Fill();
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys data)
+    {
+        Keys k = data & Keys.KeyCode;
+        if (!recording)
+        {
+            if (data != Keys.Escape) return base.ProcessCmdKey(ref msg, data);
+            if (inSettings) Switch(false); else Close();
+            return true;
+        }
+        if (k == Keys.Menu || k == Keys.ControlKey || k == Keys.ShiftKey || k == Keys.LWin || k == Keys.RWin) return true;
+        if (data == Keys.Escape) { problem = ""; StopRecording(); return true; }
+        int mods = ((data & Keys.Alt) != 0 ? Hotkey.Alt : 0) | ((data & Keys.Control) != 0 ? Hotkey.Ctrl : 0)
+            | ((data & Keys.Shift) != 0 ? Hotkey.Shift : 0);
+        if (!Hotkey.Valid(mods, k)) return true; // die Regel steht schon da
+        if (!hotkey.Set(mods, (int)k))
+        {
+            problem = L.T("keyTaken", Hotkey.Name(mods, (int)k));
+            StopRecording();
+            return true;
+        }
+        recording = false;
+        Config.Current.mods = mods;
+        Config.Current.key = (int)k;
+        Save();
+        return true;
+    }
+
+    protected override void OnDeactivate(EventArgs e)
+    {
+        base.OnDeactivate(e);
+        if (!closing) Close(); // wie jedes Menue: Klick daneben schliesst
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        closing = true;
+        if (recording) StopRecording();
+        base.OnFormClosing(e);
+    }
+}
+
+/// Auswahlliste in den Claude-Farben
+class MenuRenderer : ToolStripProfessionalRenderer
+{
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(Theme.Back); }
+
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+    {
+        using (var pen = new Pen(Theme.Line)) e.Graphics.DrawRectangle(pen, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+    }
+
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        using (var brush = new SolidBrush(e.Item.Selected ? Theme.Soft : Theme.Back))
+            e.Graphics.FillRectangle(brush, new Rectangle(1, 0, e.Item.Width - 2, e.Item.Height));
+    }
+
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+    {
+        e.TextColor = Theme.Ink;
+        base.OnRenderItemText(e);
+    }
+}
+
+/// Kleines Fenster unten rechts: neue Version installieren oder jetzt nicht
+class UpdatePopup : ClaudeForm
+{
+    readonly Updater.Release release;
+    readonly ClaudeButton install = new ClaudeButton(true), later = new ClaudeButton(false);
+
+    public UpdatePopup(Updater.Release r) : base(370, 158)
+    {
+        release = r;
+        title.Text = L.T("updateTitle");
+        info.Text = L.T("newVersion", Updater.Pretty(r.Version)) + "\n" + L.T("installed", Updater.Pretty(Updater.Current));
+        install.Text = L.T("install");
+        install.Bounds = Box(118, 112, 114, 32);
+        later.Text = L.T("later");
+        later.Bounds = Box(240, 112, 114, 32);
+        install.Click += delegate { Start(); };
+        later.Click += delegate { Close(); };
+        CancelButton = later;
+        Controls.AddRange(new Control[] { install, later });
+        PlaceAbove(null);
+    }
 
     // Beim Tippen nicht den Fokus wegnehmen
     protected override bool ShowWithoutActivation { get { return true; } }
 
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            CreateParams p = base.CreateParams;
-            p.ExStyle |= 0x8; // TOPMOST
-            return p;
-        }
-    }
-
     void Start()
     {
         install.Enabled = later.Enabled = false;
-        info.Text = "Version " + Updater.Pretty(release.Version) + " wird heruntergeladen \u2026";
+        info.Text = L.T("loading", Updater.Pretty(release.Version));
         var w = new BackgroundWorker();
         w.DoWork += delegate(object s, DoWorkEventArgs e) { e.Result = Updater.Download(release); };
         w.RunWorkerCompleted += delegate(object s, RunWorkerCompletedEventArgs e)
@@ -1019,8 +1445,8 @@ class UpdatePopup : Form
             }
             catch (Exception x)
             {
-                info.Text = "Das Update hat nicht geklappt:\n" + x.GetBaseException().Message;
-                install.Text = "Nochmal";
+                info.Text = L.T("updateFailed") + "\n" + x.GetBaseException().Message;
+                install.Text = L.T("retry");
                 install.Enabled = later.Enabled = true;
             }
         };
@@ -1145,7 +1571,7 @@ static class Setup
                 "und starte das Setup erneut.", MessageBoxIcon.Warning);
             return;
         }
-        Say("ClaudeRand ist installiert und l\u00e4uft.\n\nEntfernen kannst du es in den Windows-Einstellungen unter Apps.",
+        Say("ClaudeRand ist installiert und l\u00e4uft.\n\nDas Men\u00fc \u00f6ffnest du mit Alt+C (in den Einstellungen \u00e4nderbar).\n\nEntfernen kannst du es in den Windows-Einstellungen unter Apps.",
             MessageBoxIcon.Information);
     }
 

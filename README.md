@@ -27,6 +27,18 @@ Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROF
 
 Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweils mit `/quiet`.
 
+### Menü
+
+**Alt + C** öffnet unten rechts das Menü, noch einmal **Alt + C**, **Esc** oder ein Klick daneben schließt es. Dort kannst du:
+
+- nach Updates suchen
+- über das GitHub-Logo dieses Repo öffnen
+- in den **Einstellungen** die Sprache und die Tastenkombination ändern
+
+Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache von Windows, bei anderen Sprachen Englisch. Das Setup ist nur auf Deutsch.
+
+Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet ein Doppelklick auf `%USERPROFILE%\.claude-rand\ClaudeRand.exe` das Menü.
+
 ### Updates
 
 Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut ClaudeRand in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Fenster mit der Versionsnummer, weiß oder schwarz passend zum hellen oder dunklen Modus von Windows:
@@ -34,7 +46,7 @@ Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut Claude
 - **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und installiert sie.
 - **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
 
-Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es ClaudeRand alle 10 Minuten erneut. Sofort suchen: `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
+Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es ClaudeRand alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
 
 Die Version 1.0.0 Beta 1 kann das noch nicht und muss einmal von Hand aktualisiert werden.
 
@@ -69,8 +81,8 @@ Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `
 
 ### Neue Version veröffentlichen
 
-1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.1`, und bauen.
-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.1`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
+1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.2`, und bauen.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.2`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
 
 Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 
@@ -83,5 +95,6 @@ Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas we
 ## Wo was liegt
 
 - Programm und Statusdateien: `%USERPROFILE%\.claude-rand` (die Statusdateien enthalten keine Chat-Inhalte)
+- Einstellungen: `%USERPROFILE%\.claude-rand\settings.json`
 - Hooks: `%USERPROFILE%\.claude\settings.json` (vor jeder Änderung wird daneben eine `.bak`-Kopie angelegt)
 - Autostart: Verknüpfung `ClaudeRand` im Windows-Autostart-Ordner
