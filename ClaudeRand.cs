@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ClaudeRand")]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyInformationalVersion("1.0.2")]
 
 static class Program
 {
@@ -913,6 +913,7 @@ static class Theme
 class ClaudeButton : Button
 {
     readonly bool main;
+    public bool OrangeHover; // heller Knopf, der unter der Maus orange wird
     protected bool hover;
     bool down;
 
@@ -931,6 +932,8 @@ class ClaudeButton : Button
         bool lit = Enabled && (hover || down);
         Color fill = main ? (lit ? Theme.ClayDark : Theme.Clay) : (lit ? Theme.Soft : Theme.Back);
         Color text = main ? Color.White : Theme.Ink;
+        bool orange = OrangeHover && lit;
+        if (orange) { fill = down ? Theme.ClayDark : Theme.Clay; text = Color.White; }
         if (!Enabled) { fill = Theme.Soft; text = Theme.Gray; }
         float d = Height / 2f;
         using (var path = new GraphicsPath())
@@ -944,7 +947,7 @@ class ClaudeButton : Button
             using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
             // Dunkler Rand zeigt bei Tastaturbedienung den gewaehlten Knopf
             bool focus = Focused && ShowFocusCues;
-            if (focus || !main)
+            if (focus || !(main || orange))
                 using (var pen = new Pen(focus ? Theme.Ink : Theme.Line, focus ? 2 : 1)) g.DrawPath(pen, path);
         }
         TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
@@ -1223,6 +1226,7 @@ class MenuForm : ClaudeForm
         hint.Bounds = Box(16, 132, 338, 58);
         logo.Bounds = Box(16, 194, 32, 32);
         settings.Bounds = back.Bounds = Box(214, 194, 140, 32);
+        language.OrangeHover = keys.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
         languageLabel.TextAlign = hotkeyLabel.TextAlign = ContentAlignment.MiddleLeft;
 
         check.Click += delegate { Check(); };
@@ -1391,13 +1395,13 @@ class MenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
-        using (var brush = new SolidBrush(e.Item.Selected ? Theme.Soft : Theme.Back))
+        using (var brush = new SolidBrush(e.Item.Selected ? Theme.Clay : Theme.Back))
             e.Graphics.FillRectangle(brush, new Rectangle(1, 0, e.Item.Width - 2, e.Item.Height));
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        e.TextColor = Theme.Ink;
+        e.TextColor = e.Item.Selected ? Color.White : Theme.Ink;
         base.OnRenderItemText(e);
     }
 }
