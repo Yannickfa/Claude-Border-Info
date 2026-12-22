@@ -43,7 +43,7 @@ Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann n
 
 Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut ClaudeRand in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Fenster mit der Versionsnummer, weiß oder schwarz passend zum hellen oder dunklen Modus von Windows:
 
-- **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und installiert sie.
+- **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und ersetzt damit direkt die installierte Datei. Klappt das nicht, bleibt die alte Version.
 - **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
 
 Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es ClaudeRand alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
@@ -81,8 +81,8 @@ Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `
 
 ### Neue Version veröffentlichen
 
-1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.3`, und bauen.
-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.3`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
+1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.4`, und bauen.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.4`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
 
 Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 

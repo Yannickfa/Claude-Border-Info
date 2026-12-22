@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ClaudeRand")]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.0.2")]
+[assembly: AssemblyInformationalVersion("1.0.3")]
 
 static class Program
 {
@@ -46,7 +46,7 @@ static class Program
         // Als Installer handeln bei ausdruecklicher Option oder bei Doppelklick ausserhalb des Ordners
         string a0 = args.Length > 0 ? args[0].ToLowerInvariant() : "";
         bool asInstaller = a0 == "/install" || a0 == "install" || a0 == "/uninstall"
-            || a0 == "uninstall" || a0 == "/quiet" || a0 == "/test";
+            || a0 == "uninstall" || a0 == "/updated" || a0 == "/quiet" || a0 == "/test";
         if (asInstaller || (args.Length == 0 && !InInstallDir()))
             return Setup.Run(args);
         if (a0 == "/update") return CheckNow();
@@ -62,6 +62,7 @@ static class Program
                 Application.Run(new Watcher(open));
             }
         }
+        Updater.Finish(); // erst jetzt ist Platz fuer die neue Version
         return 0;
     }
 
@@ -72,7 +73,7 @@ static class Program
         try
         {
             Updater.Release r = Updater.Find();
-            if (r != null) Application.Run(new UpdatePopup(r));
+            if (r != null) { Application.Run(new UpdatePopup(r)); Updater.Finish(); }
             else MessageBox.Show(L.T("upToDate") + "\n" + L.T("version", Updater.Pretty(Updater.Current)),
                 "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
@@ -393,6 +394,13 @@ class Watcher : ApplicationContext
         popup = new UpdatePopup(r);
         popup.PlaceAbove(menu);
         popup.Show();
+    }
+
+    protected override void ExitThreadCore()
+    {
+        poll.Stop();
+        hotkey.Clear();
+        base.ExitThreadCore();
     }
 
     /// Im Hintergrund, damit der Rand nicht stockt
@@ -805,8 +813,22 @@ static class Updater
         return best;
     }
 
-    /// Laedt die Datei, prueft sie und liefert ihren Pfad
-    public static string Download(Release r)
+    static string Target
+    {
+        get
+        {
+            string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".claude-rand", Asset);
+            return File.Exists(installed) ? installed : Application.ExecutablePath;
+        }
+    }
+
+    static string OldFile(string exe) { return Path.ChangeExtension(exe, ".old.exe"); }
+
+    static byte[] pending; // fertig heruntergeladen und geprueft
+
+    /// Laedt die neue Version und prueft sie. Eingesetzt wird sie erst in Finish
+    public static void Download(Release r)
     {
         byte[] data = Fetch(r.Url);
         string hash;
@@ -814,18 +836,55 @@ static class Updater
             hash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
         if (!string.Equals(hash, r.Sha256, StringComparison.OrdinalIgnoreCase))
             throw new Exception(L.T("badHash"));
-        Directory.CreateDirectory(TempDir);
-        string file = Path.Combine(TempDir, Asset);
-        File.WriteAllBytes(file, data);
-        return file;
+        pending = data;
     }
 
-    static string TempDir { get { return Path.Combine(Path.GetTempPath(), "ClaudeRand-Update"); } }
+    /// Ersetzt die installierte Datei und passt noch 30 Sekunden auf: Wird die neue Version
+    /// blockiert oder geloescht, kommt die alte zurueck. Laeuft nach dem Ende aller Fenster.
+    public static void Finish()
+    {
+        if (pending == null) return;
+        string exe = Target, old = OldFile(exe);
+        bool moved = false;
+        try
+        {
+            File.Delete(old);
+            // Eine laufende Datei laesst sich nicht ueberschreiben, aber umbenennen
+            Setup.Retry(delegate { File.Move(exe, old); });
+            moved = true;
+            File.WriteAllBytes(exe, pending);
+            int me = Process.GetCurrentProcess().Id;
+            using (Process p = Process.Start(new ProcessStartInfo(exe, "/updated " + me) { UseShellExecute = false }))
+                for (int i = 0; i < 100; i++)
+                {
+                    Thread.Sleep(300);
+                    if (!File.Exists(exe) || (p.HasExited && p.ExitCode != 0)) throw new Exception(L.T("blocked"));
+                }
+            if (!Setup.Running(exe)) throw new Exception(L.T("blocked"));
+        }
+        catch (Exception e)
+        {
+            var w = e as Win32Exception; // 5 = Zugriff verweigert, 225 = Virenscanner
+            string text = w != null && (w.NativeErrorCode == 5 || w.NativeErrorCode == 225)
+                ? L.T("blocked") : e.GetBaseException().Message;
+            try
+            {
+                if (moved)
+                {
+                    Setup.Stop(exe, 0);
+                    Setup.Retry(delegate { File.Delete(exe); File.Move(old, exe); });
+                }
+                if (!Setup.Running(exe)) Process.Start("explorer.exe", "\"" + exe + "\"");
+            }
+            catch (Exception x) { text += "\n" + x.GetBaseException().Message; }
+            MessageBox.Show(L.T("updateFailed") + "\n\n" + text, "ClaudeRand", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
 
-    /// Raeumt die Datei des letzten Updates weg
+    /// Raeumt die alte Datei des letzten Updates weg
     public static void Clean()
     {
-        try { if (Directory.Exists(TempDir)) Directory.Delete(TempDir, true); } catch { }
+        try { File.Delete(OldFile(Application.ExecutablePath)); } catch { }
     }
 
     static byte[] Fetch(string url)
@@ -1000,6 +1059,8 @@ static class L
         { "loading", new[] { "Version {0} wird heruntergeladen …", "Downloading version {0} …", "Téléchargement de la version {0} …", "Download della versione {0} …", "Descargando la versión {0} …" } },
         { "updateFailed", new[] { "Das Update hat nicht geklappt:", "The update failed:", "La mise à jour a échoué :", "Aggiornamento non riuscito:", "La actualización ha fallado:" } },
         { "retry", new[] { "Nochmal", "Try again", "Réessayer", "Riprova", "Reintentar" } },
+        { "blocked", new[] { "Windows oder ein Virenscanner hat die neue Version blockiert. Die alte bleibt.", "Windows or a virus scanner blocked the new version. The old one stays.", "Windows ou un antivirus a bloqué la nouvelle version. L'ancienne reste.", "Windows o un antivirus ha bloccato la nuova versione. Resta la vecchia.", "Windows o un antivirus bloqueó la versión nueva. Se mantiene la anterior." } },
+        { "updated", new[] { "ClaudeRand ist jetzt auf Version {0}.", "ClaudeRand is now on version {0}.", "ClaudeRand est maintenant en version {0}.", "ClaudeRand è ora alla versione {0}.", "ClaudeRand está ahora en la versión {0}." } },
         { "badHash", new[] { "Die Prüfsumme stimmt nicht.", "The checksum does not match.", "La somme de contrôle ne correspond pas.", "Il checksum non corrisponde.", "La suma de comprobación no coincide." } },
         { "badReply", new[] { "Unerwartete Antwort von GitHub.", "Unexpected reply from GitHub.", "Réponse inattendue de GitHub.", "Risposta inattesa da GitHub.", "Respuesta inesperada de GitHub." } },
         { "menu", new[] { "Menü", "Menu", "Menu", "Menu", "Menú" } },
@@ -1436,16 +1497,14 @@ class UpdatePopup : ClaudeForm
         install.Enabled = later.Enabled = false;
         info.Text = L.T("loading", Updater.Pretty(release.Version));
         var w = new BackgroundWorker();
-        w.DoWork += delegate(object s, DoWorkEventArgs e) { e.Result = Updater.Download(release); };
+        w.DoWork += delegate(object s, DoWorkEventArgs e) { Updater.Download(release); };
         w.RunWorkerCompleted += delegate(object s, RunWorkerCompletedEventArgs e)
         {
             if (IsDisposed) return; // Fenster inzwischen geschlossen
             try
             {
                 if (e.Error != null) throw e.Error;
-                // Die neue Datei installiert sich selbst, beendet diese hier und startet neu
-                Process.Start(new ProcessStartInfo((string)e.Result, "/install") { UseShellExecute = false });
-                Close();
+                Application.Exit(); // weiter in Updater.Finish
             }
             catch (Exception x)
             {
@@ -1470,7 +1529,8 @@ static class Setup
         "Stop", "StopFailure", "Interrupt", "SessionEnd"
     };
 
-    static bool quiet, test;
+    static bool quiet, test, updated;
+    static int keep; // alte Version, die beim Update noch aufpasst
     static string dir, exe, settings, shortcut;
 
     public static int Run(string[] args)
@@ -1483,6 +1543,12 @@ static class Setup
             string a = args[i].ToLowerInvariant();
             if (a == "/quiet") quiet = true;
             else if (a == "/install" || a == "install") mode = "/install";
+            else if (a == "/updated") // vom Update gestartet
+            {
+                mode = "/install";
+                updated = true;
+                if (i + 1 < args.Length) int.TryParse(args[++i], out keep);
+            }
             else if (a == "/uninstall" || a == "uninstall") mode = "/uninstall";
             else if (a == "/test" && i + 1 < args.Length)
             {
@@ -1536,7 +1602,7 @@ static class Setup
         Dictionary<string, object> json = ReadSettings();
 
         Directory.CreateDirectory(dir);
-        StopWatcher();
+        Stop(exe, keep);
         // Diese laufende Datei an ihren Platz kopieren (kein Auspacken, kein zweites Programm)
         string self = Application.ExecutablePath;
         if (!Same(self, exe))
@@ -1575,6 +1641,7 @@ static class Setup
                 "und starte das Setup erneut.", MessageBoxIcon.Warning);
             return;
         }
+        if (updated) { Say(L.T("updated", Updater.Pretty(Updater.Current)), MessageBoxIcon.Information); return; }
         Say("ClaudeRand ist installiert und l\u00e4uft.\n\nDas Men\u00fc \u00f6ffnest du mit Alt+C (in den Einstellungen \u00e4nderbar).\n\nEntfernen kannst du es in den Windows-Einstellungen unter Apps.",
             MessageBoxIcon.Information);
     }
@@ -1596,7 +1663,7 @@ static class Setup
         // Hooks zuerst, damit Claude keine geloeschte Datei mehr aufruft
         Dictionary<string, object> json = ReadSettings();
         if (RemoveHooks(json, false)) WriteSettings(json);
-        StopWatcher();
+        Stop(exe, 0);
         RemoveAutostart();
         if (Directory.Exists(dir)) Retry(delegate { Directory.Delete(dir, true); });
         if (test) return;
@@ -1786,22 +1853,41 @@ static class Setup
         lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
     }
 
-    static void StopWatcher()
+    /// Beendet ClaudeRand an diesem Platz, aber nie sich selbst und nicht den Prozess keepId
+    public static void Stop(string path, int keepId)
     {
-        // Installer und Waechter heissen beide "ClaudeRand": sich selbst niemals beenden
-        int me = Process.GetCurrentProcess().Id;
-        foreach (Process p in Process.GetProcessesByName("ClaudeRand"))
+        foreach (Process p in At(path))
             using (p)
             {
-                if (p.Id == me) continue;
-                // Nur den laufenden Waechter an seinem Platz, nicht fremde Kopien
-                try { if (Same(p.MainModule.FileName, exe)) { p.Kill(); p.WaitForExit(5000); } }
-                catch (Exception) { } // gerade beendet oder fremder Nutzer
+                if (p.Id == keepId) continue;
+                try { p.Kill(); p.WaitForExit(5000); } catch (Exception) { } // gerade beendet
             }
     }
 
+    public static bool Running(string path)
+    {
+        List<Process> found = At(path);
+        foreach (Process p in found) p.Dispose();
+        return found.Count > 0;
+    }
+
+    /// Andere Prozesse mit genau dieser Datei, nicht fremde Kopien
+    static List<Process> At(string path)
+    {
+        var found = new List<Process>();
+        int me = Process.GetCurrentProcess().Id;
+        foreach (Process p in Process.GetProcessesByName("ClaudeRand"))
+        {
+            bool hit = false;
+            try { hit = p.Id != me && Same(p.MainModule.FileName, path); }
+            catch (Exception) { } // gerade beendet oder fremder Nutzer
+            if (hit) found.Add(p); else p.Dispose();
+        }
+        return found;
+    }
+
     /// Ein gerade laufender Hook kann Dateien kurz sperren
-    static void Retry(Action a)
+    public static void Retry(Action a)
     {
         for (int i = 0; ; i++)
         {
