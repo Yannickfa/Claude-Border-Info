@@ -67,7 +67,7 @@ static class Setup
         }
         catch (Exception e)
         {
-            Say("Das hat nicht geklappt:\n\n" + e.Message, MessageBoxIcon.Error);
+            Say("Das hat nicht geklappt:\n\n" + e.GetBaseException().Message, MessageBoxIcon.Error);
             return 1;
         }
     }
@@ -111,8 +111,11 @@ static class Setup
         AddHooks(json);
         WriteSettings(json);
 
-        CreateShortcut();
-        if (test) return;
+        // Ohne Autostart ist das Programm trotzdem nutzbar, deshalb hier nicht abbrechen
+        string autostartError = null;
+        try { CreateShortcut(); }
+        catch (Exception e) { autostartError = e.GetBaseException().Message; }
+        if (test) { if (autostartError != null) throw new Exception(autostartError); return; }
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey))
         {
             k.SetValue("DisplayName", "ClaudeRand");
@@ -126,6 +129,14 @@ static class Setup
         }
         // Ueber den Explorer, damit das Programm nicht an einem Terminal haengt
         Process.Start("explorer.exe", "\"" + exe + "\"");
+        if (autostartError != null)
+        {
+            Say("ClaudeRand ist installiert und läuft, startet aber nicht automatisch mit Windows.\n\n" +
+                "Die Verknüpfung im Autostart-Ordner konnte nicht angelegt werden:\n" + autostartError +
+                "\n\nHäufige Ursache ist ein Virenscanner. Wenn du ClaudeRand vertraust, lass es dort zu " +
+                "und starte das Setup erneut.", MessageBoxIcon.Warning);
+            return;
+        }
         Say("ClaudeRand ist installiert und läuft.\n\nEntfernen kannst du es in den Windows-Einstellungen unter Apps.",
             MessageBoxIcon.Information);
     }
@@ -320,7 +331,8 @@ static class Setup
         foreach (Process p in Process.GetProcessesByName("ClaudeRand"))
             using (p)
             {
-                try { if (Same(p.MainModule.FileName, exe)) { p.Kill(); p.WaitForExit(5000); } }
+                // Auch aus anderen Ordnern gestartete Kopien: es kann nur ein Waechter laufen
+                try { if (!test || Same(p.MainModule.FileName, exe)) { p.Kill(); p.WaitForExit(5000); } }
                 catch (Exception) { } // gerade beendet oder fremder Nutzer
             }
     }
@@ -346,7 +358,7 @@ static class Setup
 
     static void Say(string text, MessageBoxIcon icon)
     {
-        if (quiet) (icon == MessageBoxIcon.Error ? Console.Error : Console.Out).WriteLine(text);
+        if (quiet) (icon != MessageBoxIcon.Information ? Console.Error : Console.Out).WriteLine(text);
         else MessageBox.Show(text, "ClaudeRand Setup", MessageBoxButtons.OK, icon);
     }
 }
