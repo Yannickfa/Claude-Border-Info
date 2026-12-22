@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
@@ -29,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ClaudeRand")]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.0.0-beta.2")]
+[assembly: AssemblyInformationalVersion("1.0.0-beta.3")]
 
 static class Program
 {
@@ -615,6 +616,15 @@ static class Native
         UpdateLayeredWindow(h, IntPtr.Zero, ref pos, ref size, dc, ref src, 0, ref blend, 2);
     }
 
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+
+    public static void CaptionColor(IntPtr h, Color back, Color text)
+    {
+        int b = ColorTranslator.ToWin32(back), t = ColorTranslator.ToWin32(text);
+        DwmSetWindowAttribute(h, 35, ref b, 4); // DWMWA_CAPTION_COLOR
+        DwmSetWindowAttribute(h, 36, ref t, 4); // DWMWA_TEXT_COLOR
+    }
+
     static string PathOf(int pid)
     {
         IntPtr h = OpenProcess(0x1000, false, pid); // QUERY_LIMITED_INFORMATION
@@ -831,12 +841,62 @@ static class Updater
     }
 }
 
+/// Flacher, runder Knopf in den Claude-Farben
+class ClaudeButton : Button
+{
+    readonly bool main;
+    bool hover, down;
+
+    public ClaudeButton(bool isMain) { main = isMain; Cursor = Cursors.Hand; }
+
+    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.Clear(UpdatePopup.Cream);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        bool lit = Enabled && (hover || down);
+        Color fill = main ? (lit ? UpdatePopup.ClayDark : UpdatePopup.Clay) : (lit ? UpdatePopup.Sand : UpdatePopup.Cream);
+        Color text = main ? Color.White : UpdatePopup.Ink;
+        if (!Enabled) { fill = UpdatePopup.Sand; text = UpdatePopup.Gray; }
+        float d = Height / 2f;
+        using (var path = new GraphicsPath())
+        {
+            var b = new RectangleF(1, 1, Width - 3, Height - 3);
+            path.AddArc(b.Left, b.Top, d, d, 180, 90);
+            path.AddArc(b.Right - d, b.Top, d, d, 270, 90);
+            path.AddArc(b.Right - d, b.Bottom - d, d, d, 0, 90);
+            path.AddArc(b.Left, b.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+            // Dunkler Rand zeigt bei Tastaturbedienung den gewaehlten Knopf
+            bool focus = Focused && ShowFocusCues;
+            if (focus || !main)
+                using (var pen = new Pen(focus ? UpdatePopup.Ink : UpdatePopup.Line, focus ? 2 : 1)) g.DrawPath(pen, path);
+        }
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    }
+}
+
 /// Kleines Fenster unten rechts: neue Version installieren oder jetzt nicht
 class UpdatePopup : Form
 {
+    public static readonly Color Cream = Color.FromArgb(250, 249, 245);
+    public static readonly Color Sand = Color.FromArgb(240, 238, 230);
+    public static readonly Color Line = Color.FromArgb(209, 207, 197);
+    public static readonly Color Ink = Color.FromArgb(20, 20, 19);
+    public static readonly Color Gray = Color.FromArgb(94, 93, 89);
+    public static readonly Color Clay = Color.FromArgb(198, 97, 63);
+    public static readonly Color ClayDark = Color.FromArgb(173, 80, 49);
+
     readonly Updater.Release release;
     readonly Label info = new Label();
-    readonly Button install = new Button(), later = new Button();
+    readonly Button install = new ClaudeButton(true), later = new ClaudeButton(false);
 
     public UpdatePopup(Updater.Release r)
     {
@@ -848,7 +908,8 @@ class UpdatePopup : Form
         Text = "ClaudeRand";
         AutoScaleMode = AutoScaleMode.None;
         Font = new Font("Segoe UI", 9.5f);
-        BackColor = Color.White;
+        BackColor = Cream;
+        ForeColor = Ink;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         ShowIcon = false;
@@ -858,10 +919,11 @@ class UpdatePopup : Form
         var title = new Label
         {
             Text = "Neues Update verf\u00fcgbar",
-            Font = new Font("Segoe UI Semibold", 12.5f),
+            Font = new Font("Georgia", 14f),
             Bounds = new Rectangle(px(16), px(14), px(338), px(28))
         };
         info.Bounds = new Rectangle(px(16), px(46), px(338), px(58));
+        info.ForeColor = Gray;
         info.Text = "Neue Version: " + Updater.Pretty(r.Version)
             + "\nInstalliert: " + Updater.Pretty(Updater.Current);
         install.Text = "Installieren";
@@ -875,6 +937,13 @@ class UpdatePopup : Form
 
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         Location = new Point(area.Right - Width - px(24), area.Bottom - Height - px(24));
+    }
+
+    /// Titelleiste passend einfaerben (Windows 11, aeltere Versionen ignorieren es)
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Native.CaptionColor(Handle, Cream, Ink);
     }
 
     // Beim Tippen nicht den Fokus wegnehmen
