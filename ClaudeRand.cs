@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ClaudeRand")]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.0.0-beta.3")]
+[assembly: AssemblyInformationalVersion("1.0.0")]
 
 static class Program
 {
@@ -336,6 +336,7 @@ class Watcher : ApplicationContext
     public const int Fade = 13;     // danach Verlauf bis ganz durchsichtig (Pixel)
     const int HideAfter = 45;       // ohne laufende Aufgabe den Rand ausblenden (Sekunden)
     const int UpdateAfter = 60;     // so lange nach dem Start nach Updates suchen (Sekunden)
+    const int UpdateEvery = 3600;   // danach regelmaessig weitersuchen (Sekunden)
     const int UpdateRetry = 600;    // ohne Internet so lange bis zum naechsten Versuch (Sekunden)
     static readonly Color Orange = Color.FromArgb(255, 106, 0);
     static readonly Color Yellow = Color.FromArgb(255, 230, 0);
@@ -348,6 +349,8 @@ class Watcher : ApplicationContext
     readonly System.Windows.Forms.Timer update = new System.Windows.Forms.Timer { Interval = UpdateAfter * 1000 };
     readonly Dictionary<string, SessionState> known = new Dictionary<string, SessionState>();
     readonly Stopwatch idle = Stopwatch.StartNew(); // Zeit seit der letzten laufenden Aufgabe
+    UpdatePopup popup;
+    string offered; // schon gezeigte Version: nach "Jetzt nicht" erst beim naechsten Start wieder fragen
     string layout = "";
     int ticks;
     bool windowOpen;
@@ -362,9 +365,15 @@ class Watcher : ApplicationContext
         update.Start();
     }
 
-    /// Einmal pro Start, im Hintergrund, damit der Rand nicht stockt
+    /// Im Hintergrund, damit der Rand nicht stockt
     void CheckForUpdate()
     {
+        if (popup != null && !popup.IsDisposed) // Fenster ist noch offen
+        {
+            update.Interval = UpdateEvery * 1000;
+            update.Start();
+            return;
+        }
         var w = new BackgroundWorker();
         w.DoWork += delegate(object s, DoWorkEventArgs e)
         {
@@ -373,12 +382,14 @@ class Watcher : ApplicationContext
         };
         w.RunWorkerCompleted += delegate(object s, RunWorkerCompletedEventArgs e)
         {
-            if (e.Error != null) // z. B. noch kein Internet: still spaeter nochmal
-            {
-                update.Interval = UpdateRetry * 1000;
-                update.Start();
-            }
-            else if (e.Result != null) new UpdatePopup((Updater.Release)e.Result).Show();
+            // Bei einem Fehler, z. B. ohne Internet, still und frueher nochmal versuchen
+            update.Interval = (e.Error != null ? UpdateRetry : UpdateEvery) * 1000;
+            update.Start();
+            var r = e.Error == null ? (Updater.Release)e.Result : null;
+            if (r == null || r.Version == offered) return;
+            offered = r.Version;
+            popup = new UpdatePopup(r);
+            popup.Show();
         };
         w.RunWorkerAsync();
     }
@@ -618,9 +629,11 @@ static class Native
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
-    public static void CaptionColor(IntPtr h, Color back, Color text)
+    /// Titelleiste einfaerben; was die Windows-Version nicht kennt, ignoriert sie
+    public static void CaptionColor(IntPtr h, Color back, Color text, bool dark)
     {
-        int b = ColorTranslator.ToWin32(back), t = ColorTranslator.ToWin32(text);
+        int b = ColorTranslator.ToWin32(back), t = ColorTranslator.ToWin32(text), d = dark ? 1 : 0;
+        DwmSetWindowAttribute(h, 20, ref d, 4); // DWMWA_USE_IMMERSIVE_DARK_MODE
         DwmSetWindowAttribute(h, 35, ref b, 4); // DWMWA_CAPTION_COLOR
         DwmSetWindowAttribute(h, 36, ref t, 4); // DWMWA_TEXT_COLOR
     }
@@ -841,6 +854,31 @@ static class Updater
     }
 }
 
+/// Claude-Farben, weiss oder schwarz passend zum App-Modus von Windows
+static class Theme
+{
+    public static bool Dark;
+    public static readonly Color Clay = Color.FromArgb(198, 97, 63);
+    public static readonly Color ClayDark = Color.FromArgb(173, 80, 49);
+    public static Color Back { get { return Dark ? Color.FromArgb(20, 20, 19) : Color.White; } }
+    public static Color Soft { get { return Dark ? Color.FromArgb(48, 48, 46) : Color.FromArgb(240, 238, 230); } }
+    public static Color Line { get { return Dark ? Color.FromArgb(94, 93, 89) : Color.FromArgb(209, 207, 197); } }
+    public static Color Ink { get { return Dark ? Color.FromArgb(250, 249, 245) : Color.FromArgb(20, 20, 19); } }
+    public static Color Gray { get { return Dark ? Color.FromArgb(176, 174, 165) : Color.FromArgb(94, 93, 89); } }
+
+    public static void Load()
+    {
+        object v = null;
+        try
+        {
+            v = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1);
+        }
+        catch { }
+        Dark = v is int && (int)v == 0;
+    }
+}
+
 /// Flacher, runder Knopf in den Claude-Farben
 class ClaudeButton : Button
 {
@@ -857,12 +895,12 @@ class ClaudeButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        g.Clear(UpdatePopup.Cream);
+        g.Clear(Theme.Back);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         bool lit = Enabled && (hover || down);
-        Color fill = main ? (lit ? UpdatePopup.ClayDark : UpdatePopup.Clay) : (lit ? UpdatePopup.Sand : UpdatePopup.Cream);
-        Color text = main ? Color.White : UpdatePopup.Ink;
-        if (!Enabled) { fill = UpdatePopup.Sand; text = UpdatePopup.Gray; }
+        Color fill = main ? (lit ? Theme.ClayDark : Theme.Clay) : (lit ? Theme.Soft : Theme.Back);
+        Color text = main ? Color.White : Theme.Ink;
+        if (!Enabled) { fill = Theme.Soft; text = Theme.Gray; }
         float d = Height / 2f;
         using (var path = new GraphicsPath())
         {
@@ -876,7 +914,7 @@ class ClaudeButton : Button
             // Dunkler Rand zeigt bei Tastaturbedienung den gewaehlten Knopf
             bool focus = Focused && ShowFocusCues;
             if (focus || !main)
-                using (var pen = new Pen(focus ? UpdatePopup.Ink : UpdatePopup.Line, focus ? 2 : 1)) g.DrawPath(pen, path);
+                using (var pen = new Pen(focus ? Theme.Ink : Theme.Line, focus ? 2 : 1)) g.DrawPath(pen, path);
         }
         TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
@@ -886,14 +924,6 @@ class ClaudeButton : Button
 /// Kleines Fenster unten rechts: neue Version installieren oder jetzt nicht
 class UpdatePopup : Form
 {
-    public static readonly Color Cream = Color.FromArgb(250, 249, 245);
-    public static readonly Color Sand = Color.FromArgb(240, 238, 230);
-    public static readonly Color Line = Color.FromArgb(209, 207, 197);
-    public static readonly Color Ink = Color.FromArgb(20, 20, 19);
-    public static readonly Color Gray = Color.FromArgb(94, 93, 89);
-    public static readonly Color Clay = Color.FromArgb(198, 97, 63);
-    public static readonly Color ClayDark = Color.FromArgb(173, 80, 49);
-
     readonly Updater.Release release;
     readonly Label info = new Label();
     readonly Button install = new ClaudeButton(true), later = new ClaudeButton(false);
@@ -908,8 +938,6 @@ class UpdatePopup : Form
         Text = "ClaudeRand";
         AutoScaleMode = AutoScaleMode.None;
         Font = new Font("Segoe UI", 9.5f);
-        BackColor = Cream;
-        ForeColor = Ink;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
         ShowIcon = false;
@@ -923,7 +951,6 @@ class UpdatePopup : Form
             Bounds = new Rectangle(px(16), px(14), px(338), px(28))
         };
         info.Bounds = new Rectangle(px(16), px(46), px(338), px(58));
-        info.ForeColor = Gray;
         info.Text = "Neue Version: " + Updater.Pretty(r.Version)
             + "\nInstalliert: " + Updater.Pretty(Updater.Current);
         install.Text = "Installieren";
@@ -939,11 +966,26 @@ class UpdatePopup : Form
         Location = new Point(area.Right - Width - px(24), area.Bottom - Height - px(24));
     }
 
-    /// Titelleiste passend einfaerben (Windows 11, aeltere Versionen ignorieren es)
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        Native.CaptionColor(Handle, Cream, Ink);
+        ApplyTheme();
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == 0x1A) ApplyTheme(); // WM_SETTINGCHANGE: Hell/Dunkel wurde umgestellt
+    }
+
+    void ApplyTheme()
+    {
+        Theme.Load();
+        BackColor = Theme.Back;
+        ForeColor = Theme.Ink;
+        info.ForeColor = Theme.Gray;
+        Native.CaptionColor(Handle, Theme.Back, Theme.Ink, Theme.Dark);
+        Invalidate(true);
     }
 
     // Beim Tippen nicht den Fokus wegnehmen

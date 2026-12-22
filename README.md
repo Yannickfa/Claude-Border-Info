@@ -29,10 +29,10 @@ Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweil
 
 ### Updates
 
-Etwa eine Minute nach dem Start mit Windows schaut ClaudeRand einmal in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Fenster mit der Versionsnummer:
+Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut ClaudeRand in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Fenster mit der Versionsnummer, weiß oder schwarz passend zum hellen oder dunklen Modus von Windows:
 
 - **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und installiert sie.
-- **Jetzt nicht** schließt das Fenster. Beim nächsten Start wird wieder gefragt.
+- **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
 
 Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es ClaudeRand alle 10 Minuten erneut. Sofort suchen: `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
 
@@ -69,8 +69,8 @@ Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `
 
 ### Neue Version veröffentlichen
 
-1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.0-beta.3`, und bauen.
-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.0-beta.3`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
+1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.1`, und bauen.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.1`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
 
 Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 
