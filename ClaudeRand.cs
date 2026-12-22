@@ -727,7 +727,7 @@ static class Setup
 
         // Ohne Autostart ist das Programm trotzdem nutzbar, deshalb hier nicht abbrechen
         string autostartError = null;
-        try { CreateShortcut(); }
+        try { WriteAutostart(); }
         catch (Exception e) { autostartError = e.GetBaseException().Message; }
         if (test) { if (autostartError != null) throw new Exception(autostartError); return; }
         using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RegKey))
@@ -746,7 +746,7 @@ static class Setup
         if (autostartError != null)
         {
             Say("ClaudeRand ist installiert und l\u00e4uft, startet aber nicht automatisch mit Windows.\n\n" +
-                "Die Verkn\u00fcpfung im Autostart-Ordner konnte nicht angelegt werden:\n" + autostartError +
+                "Der Autostart-Eintrag konnte nicht angelegt werden:\n" + autostartError +
                 "\n\nH\u00e4ufige Ursache ist ein Virenscanner. Wenn du ClaudeRand vertraust, lass es dort zu " +
                 "und starte das Setup erneut.", MessageBoxIcon.Warning);
             return;
@@ -773,7 +773,7 @@ static class Setup
         Dictionary<string, object> json = ReadSettings();
         if (RemoveHooks(json, false)) WriteSettings(json);
         StopWatcher();
-        if (File.Exists(shortcut)) File.Delete(shortcut);
+        RemoveAutostart();
         if (Directory.Exists(dir)) Retry(delegate { Directory.Delete(dir, true); });
         if (test) return;
         Registry.CurrentUser.DeleteSubKeyTree(RegKey, false);
@@ -925,6 +925,28 @@ static class Setup
         sb.Append('"');
     }
 
+    // ---- Autostart ------------------------------------------------------------
+
+    const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string RunName = "ClaudeRand";
+
+    /// Traegt den automatischen Start mit Windows ein (sichtbar unter Task-Manager > Autostart).
+    static void WriteAutostart()
+    {
+        if (test) { CreateShortcut(); return; } // im Testordner isoliert pruefbar
+        using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKeyPath))
+            k.SetValue(RunName, "\"" + exe + "\"");
+    }
+
+    static void RemoveAutostart()
+    {
+        // Verknuepfung aelterer Versionen aufraeumen
+        if (File.Exists(shortcut)) { try { File.Delete(shortcut); } catch { } }
+        if (test) return;
+        using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKeyPath, true))
+            if (k != null) k.DeleteValue(RunName, false);
+    }
+
     // ---- Hilfen ---------------------------------------------------------------
 
     static void CreateShortcut()
@@ -942,11 +964,14 @@ static class Setup
 
     static void StopWatcher()
     {
+        // Installer und Waechter heissen beide "ClaudeRand": sich selbst niemals beenden
+        int me = Process.GetCurrentProcess().Id;
         foreach (Process p in Process.GetProcessesByName("ClaudeRand"))
             using (p)
             {
-                // Auch aus anderen Ordnern gestartete Kopien: es kann nur ein Waechter laufen
-                try { if (!test || Same(p.MainModule.FileName, exe)) { p.Kill(); p.WaitForExit(5000); } }
+                if (p.Id == me) continue;
+                // Nur den laufenden Waechter an seinem Platz, nicht fremde Kopien
+                try { if (Same(p.MainModule.FileName, exe)) { p.Kill(); p.WaitForExit(5000); } }
                 catch (Exception) { } // gerade beendet oder fremder Nutzer
             }
     }

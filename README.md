@@ -21,13 +21,22 @@ Voraussetzung: Windows 10 oder 11 und die Claude-Desktop-App.
 1. `ClaudeRand.exe` unter **Releases** herunterladen.
 2. Doppelklick. Das Programm fragt, ob es installiert werden soll, und wählt **OK**.
 
-Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROFILE%\.claude-rand`, trägt die Status-Hooks ein und startet künftig mit Windows. Administratorrechte sind nicht nötig. Zum Aktualisieren einfach die neue Datei starten.
+Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROFILE%\.claude-rand`, trägt die Status-Hooks ein und startet künftig mit Windows (Eintrag im Task-Manager unter **Autostart**). Administratorrechte sind nicht nötig. Zum Aktualisieren einfach die neue Datei starten.
 
 Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweils mit `/quiet`.
 
 ### Virenscanner
 
-Das Programm ist nicht signiert und richtet einen Autostart ein. Manche Virenscanner (z. B. Norton mit „IDP.Generic") halten so etwas allein wegen des Verhaltens an, auch wenn kein echter Schädling vorliegt. Wenn du ClaudeRand vertraust, stelle die Datei wieder her und nimm den Ordner `%USERPROFILE%\.claude-rand` als Ausnahme auf, oder baue das Programm mit `build.ps1` selbst. Schalte den Virenscanner nicht ab.
+Das Programm ist nicht signiert. Manche Virenscanner (z. B. Norton mit „IDP.Generic") halten eine unbekannte, unsignierte Datei allein wegen ihres Verhaltens an, auch wenn kein echter Schädling vorliegt. Wenn du ClaudeRand vertraust:
+
+1. Stelle die Datei aus der Quarantäne wieder her und nimm den Ordner `%USERPROFILE%\.claude-rand` als Ausnahme auf (oder baue das Programm mit `build.ps1` selbst). Schalte den Virenscanner **nicht** ab.
+2. Starte das Setup danach erneut.
+
+Wenn der Rand zwar läuft, aber nicht automatisch mit Windows startet, hat der Scanner nur den Autostart-Eintrag verhindert. Trage ihn dann mit diesem Befehl in PowerShell nach (das lässt der Scanner meist zu):
+
+```powershell
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ClaudeRand -Value "`"$env:USERPROFILE\.claude-rand\ClaudeRand.exe`""
+```
 
 ## Entfernen
 
