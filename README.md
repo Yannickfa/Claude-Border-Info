@@ -6,11 +6,13 @@ Zeigt am Rand aller Bildschirme, was Claude Code gerade macht. Direkt am Rand is
 |---|---|
 | Orange, pulsierend | Claude arbeitet |
 | Gelb | Claude braucht eine Bestätigung, Erlaubnis oder Antwort |
-| Grün | Aufgabe abgeschlossen, bleibt bis zur nächsten Aufgabe |
-| Rot | Fehler (z. B. API-Fehler, Limit erreicht, Absturz) oder Abbruch, der nicht von dir kommt; bleibt bis zur nächsten Aufgabe |
-| kein Rand | nichts aktiv, von dir abgebrochen oder Claude-Fenster geschlossen |
+| Grün | Aufgabe abgeschlossen |
+| Rot | Fehler (z. B. API-Fehler, Limit erreicht, Absturz) oder Abbruch, der nicht von dir kommt |
+| kein Rand | seit 45 Sekunden keine Aufgabe, von dir abgebrochen oder Claude-Fenster geschlossen |
 
 Bei mehreren Sitzungen gilt: Gelb vor Rot vor Orange vor Grün.
+
+Grün und Rot verschwinden, sobald 45 Sekunden lang keine Aufgabe läuft. Gelb bleibt, bis du geantwortet hast.
 
 Schlägt nur ein einzelner Befehl fehl und Claude arbeitet weiter, bleibt der Rand orange.
 
@@ -52,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 Das Ergebnis liegt im Ordner `dist`.
 
-Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `Yellow`, `Red`, `Green`, `Thickness` (volle Farbe) und `Fade` (Verlauf nach innen).
+Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `Yellow`, `Red`, `Green`, `Thickness` (volle Farbe) und `Fade` (Verlauf nach innen). `HideAfter` legt fest, nach wie vielen Sekunden ohne Aufgabe der Rand verschwindet.
 
 ## Grenzen
 

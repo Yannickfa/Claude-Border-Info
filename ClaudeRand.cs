@@ -304,8 +304,9 @@ static class Hook
 
 class Watcher : ApplicationContext
 {
-    public const int Thickness = 3; // volle Farbe direkt am Rand (Pixel)
-    public const int Fade = 20;     // danach Verlauf bis ganz durchsichtig (Pixel)
+    public const int Thickness = 2; // volle Farbe direkt am Rand (Pixel)
+    public const int Fade = 13;     // danach Verlauf bis ganz durchsichtig (Pixel)
+    const int HideAfter = 45;       // ohne laufende Aufgabe den Rand ausblenden (Sekunden)
     static readonly Color Orange = Color.FromArgb(255, 106, 0);
     static readonly Color Yellow = Color.FromArgb(255, 230, 0);
     static readonly Color Red = Color.FromArgb(255, 0, 30);
@@ -315,6 +316,7 @@ class Watcher : ApplicationContext
     readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer { Interval = 250 };
     readonly System.Windows.Forms.Timer pulse = new System.Windows.Forms.Timer { Interval = 80 };
     readonly Dictionary<string, SessionState> known = new Dictionary<string, SessionState>();
+    readonly Stopwatch idle = Stopwatch.StartNew(); // Zeit seit der letzten laufenden Aufgabe
     string layout = "";
     int ticks;
     bool windowOpen;
@@ -339,7 +341,8 @@ class Watcher : ApplicationContext
                 known.Clear();
             }
         }
-        Show(windowOpen ? CurrentColor() : null, second);
+        Color? color = CurrentColor(); // immer auswerten, damit die Wartezeit stimmt
+        Show(windowOpen ? color : null, second);
     }
 
     Color? CurrentColor()
@@ -359,6 +362,8 @@ class Watcher : ApplicationContext
             else if (s.status == "done") done = true;
             else if (s.status == "work") work = true;
         }
+        if (wait || work) idle.Restart();
+        else if (idle.Elapsed.TotalSeconds >= HideAfter) return null;
         if (wait) return Yellow;
         if (error) return Red;
         if (work) return Orange;
