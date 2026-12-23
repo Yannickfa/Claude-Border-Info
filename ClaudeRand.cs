@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.2.1")]
+[assembly: AssemblyInformationalVersion("1.2.2")]
 
 static class Program
 {
@@ -1038,6 +1038,16 @@ static class Native
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr LoadImage(IntPtr module, IntPtr name, int type, int w, int h, int flags);
+
+    /// Symbol der Exe in der passenden Groesse; der C#-Compiler legt es unter der Nummer 32512 ab
+    public static IntPtr LoadAppIcon(Size size)
+    {
+        return LoadImage(GetModuleHandle(null), (IntPtr)32512, 1, size.Width, size.Height, 0);
+    }
+
     /// Titelleiste einfaerben; was die Windows-Version nicht kennt, ignoriert sie
     public static void CaptionColor(IntPtr h, Color back, Color text, bool dark)
     {
@@ -1543,6 +1553,13 @@ class Hotkey : NativeWindow
     }
 }
 
+/// Das Logo aus der Exe (icon.ico, siehe build.ps1) fuer Taskleiste und Titelleiste
+static class AppIcon
+{
+    public static readonly IntPtr Big = Native.LoadAppIcon(SystemInformation.IconSize);
+    public static readonly IntPtr Small = Native.LoadAppIcon(SystemInformation.SmallIconSize);
+}
+
 /// Gemeinsames Aussehen von Menue und Update-Fenster: unten rechts, Claude-Farben, hell oder dunkel
 class ClaudeForm : Form
 {
@@ -1557,7 +1574,7 @@ class ClaudeForm : Form
         Font = new Font("Segoe UI", 9.5f);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = MinimizeBox = false;
-        ShowIcon = false;
+        if (AppIcon.Big != IntPtr.Zero) Icon = Icon.FromHandle(AppIcon.Big); else ShowIcon = false;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(Px(width), Px(height));
         title.Font = new Font("Georgia", 14f);
@@ -1596,6 +1613,8 @@ class ClaudeForm : Form
 
     protected override void WndProc(ref Message m)
     {
+        // WM_SETICON: Forms wuerde das kleine Symbol aus dem grossen herunterrechnen, das wird unscharf
+        if (m.Msg == 0x80 && m.LParam != IntPtr.Zero && m.WParam == IntPtr.Zero && AppIcon.Small != IntPtr.Zero) m.LParam = AppIcon.Small;
         base.WndProc(ref m);
         if (m.Msg == 0x1A) ApplyTheme(); // WM_SETTINGCHANGE: Hell/Dunkel wurde umgestellt
     }
