@@ -2,7 +2,7 @@
 
 **[Website und Download](https://yannickfa.github.io/Claude-Border-Info/)**
 
-Zeigt am Rand aller Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig.
+Zeigt am Rand deiner Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig.
 
 Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt weiter `ClaudeRand.exe` und der Installationsordner `.claude-rand`.
 
@@ -37,7 +37,9 @@ Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweil
 
 - nach Updates suchen
 - über das GitHub-Logo dieses Repo öffnen
-- in den **Einstellungen** die Sprache und die Tastenkombination ändern und [Cloud-Sitzungen](#cloud-sitzungen) einschalten
+- in den **Einstellungen** die Sprache und die Tastenkombination ändern, den Bildschirm wählen und [Cloud-Sitzungen](#cloud-sitzungen) einschalten
+
+Bei **Bildschirm** legst du fest, ob der Rand auf allen Bildschirmen oder nur auf einem erscheint. **Vorschau** zeigt ihn dort 3 Sekunden lang, auch wenn Claude gerade nicht läuft. Die Nummern können von denen in den Windows-Einstellungen abweichen. Ist der gewählte Bildschirm nicht angeschlossen, erscheint der Rand auf allen.
 
 Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache von Windows, bei anderen Sprachen Englisch. Das Setup ist nur auf Deutsch.
 

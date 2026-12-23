@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.1.2")]
+[assembly: AssemblyInformationalVersion("1.2.0")]
 
 static class Program
 {
@@ -344,6 +344,7 @@ class Watcher : ApplicationContext
     public const int Thickness = 2; // volle Farbe direkt am Rand (Pixel)
     public const int Fade = 13;     // danach Verlauf bis ganz durchsichtig (Pixel)
     const int HideAfter = 45;       // ohne laufende Aufgabe den Rand ausblenden (Sekunden)
+    const int PreviewFor = 3;       // Vorschau aus den Einstellungen (Sekunden)
     const int UpdateAfter = 60;     // so lange nach dem Start nach Updates suchen (Sekunden)
     const int UpdateEvery = 3600;   // danach regelmaessig weitersuchen (Sekunden)
     const int UpdateRetry = 600;    // ohne Internet so lange bis zum naechsten Versuch (Sekunden)
@@ -358,6 +359,7 @@ class Watcher : ApplicationContext
     readonly System.Windows.Forms.Timer update = new System.Windows.Forms.Timer { Interval = UpdateAfter * 1000 };
     readonly Dictionary<string, SessionState> known = new Dictionary<string, SessionState>();
     readonly Stopwatch idle = Stopwatch.StartNew(); // Zeit seit der letzten laufenden Aufgabe
+    readonly Stopwatch preview = new Stopwatch(); // laeuft nur waehrend der Vorschau
     readonly EventWaitHandle openMenu;
     readonly Hotkey hotkey;
     MenuForm menu;
@@ -387,10 +389,17 @@ class Watcher : ApplicationContext
     void ToggleMenu()
     {
         if (menu != null && !menu.IsDisposed) { menu.Close(); return; }
-        menu = new MenuForm(hotkey, cloud, Offer);
+        menu = new MenuForm(hotkey, cloud, Offer, Preview);
         menu.PlaceAbove(popup);
         menu.Show();
         menu.Activate();
+    }
+
+    /// Zeigt den Rand kurz auf den gewaehlten Bildschirmen, auch wenn Claude gerade nicht laeuft
+    void Preview()
+    {
+        preview.Restart();
+        Show(Orange, true);
     }
 
     void Offer(Updater.Release r)
@@ -450,7 +459,10 @@ class Watcher : ApplicationContext
             }
         }
         Color? color = CurrentColor(); // immer auswerten, damit die Wartezeit stimmt
-        Show(windowOpen ? color : null, second);
+        if (preview.Elapsed.TotalSeconds >= PreviewFor) preview.Reset();
+        if (preview.IsRunning) color = Orange;
+        else if (!windowOpen) color = null;
+        Show(color, second);
     }
 
     Color? CurrentColor()
@@ -522,10 +534,10 @@ class Watcher : ApplicationContext
         if (raise) foreach (Strip s in strips) s.Place();
     }
 
-    /// Baut die Streifen neu, wenn sich die Bildschirme geaendert haben
+    /// Baut die Streifen neu, wenn sich die Bildschirme oder die Auswahl geaendert haben
     bool Layout()
     {
-        Screen[] screens = Screen.AllScreens;
+        List<Screen> screens = Screens.Active();
         string now = "";
         foreach (Screen s in screens) now += s.Bounds + ";";
         if (now == layout) return false;
@@ -549,6 +561,42 @@ class Watcher : ApplicationContext
         double phase = Environment.TickCount / 1000.0 * Math.PI; // 2 Sekunden pro Welle
         double o = 0.8 + 0.2 * Math.Sin(phase);
         foreach (Strip s in strips) s.Blend(o);
+    }
+}
+
+/// Welche Bildschirme den Rand zeigen
+static class Screens
+{
+    /// Alle Bildschirme in fester Reihenfolge, nach der Nummer in \\.\DISPLAY1
+    public static List<Screen> All()
+    {
+        var list = new List<Screen>(Screen.AllScreens);
+        list.Sort(delegate(Screen a, Screen b)
+        {
+            int c = Number(a).CompareTo(Number(b));
+            return c != 0 ? c : string.CompareOrdinal(a.DeviceName, b.DeviceName);
+        });
+        return list;
+    }
+
+    static int Number(Screen s)
+    {
+        int n;
+        return int.TryParse(Regex.Match(s.DeviceName, @"[0-9]+\z").Value, out n) ? n : int.MaxValue;
+    }
+
+    /// Platz des gewaehlten Bildschirms in der Liste. -1: alle, oder er ist gerade nicht angeschlossen
+    public static int Chosen(List<Screen> all)
+    {
+        return all.FindIndex(s => s.DeviceName == Config.Current.screen);
+    }
+
+    /// Fehlt der gewaehlte Bildschirm, dann alle, damit keine Rueckfrage von Claude untergeht
+    public static List<Screen> Active()
+    {
+        List<Screen> all = All();
+        int i = Chosen(all);
+        return i < 0 ? all : new List<Screen> { all[i] };
     }
 }
 
@@ -1343,6 +1391,7 @@ class Config
     public string language = "auto"; // auto oder ein Kuerzel aus L.Codes
     public int mods = Hotkey.Alt;
     public int key = (int)Keys.C;
+    public string screen = ""; // Geraetename des Bildschirms mit dem Rand, leer: alle
     public string cloud = "";   // geheimer Kanal, bleibt beim Ausschalten erhalten
     public string cloudHost = ""; // Firebase-Datenbank des Nutzers
     public bool cloudOn;
@@ -1360,6 +1409,7 @@ class Config
         if (c == null) c = new Config();
         if (Array.IndexOf(L.Codes, c.language) < 0) c.language = "auto";
         if (!Hotkey.Valid(c.mods, (Keys)c.key)) { c.mods = Hotkey.Alt; c.key = (int)Keys.C; }
+        if (c.screen == null) c.screen = "";
         if (!Cloud.Valid(c.cloud)) { c.cloud = ""; c.cloudOn = false; }
         if (!Cloud.ValidHost(c.cloudHost)) { c.cloudHost = ""; c.cloudOn = false; }
         return c;
@@ -1406,6 +1456,10 @@ static class L
         { "keyRule", new[] { "Alt oder Strg+Umschalt mit Buchstabe, Zahl oder F-Taste. Esc bricht ab.\nKeine Reaktion? Dann ist sie schon belegt.", "Alt or Ctrl+Shift with a letter, number or F key. Esc cancels.\nNo reaction? Then it is already in use.", "Alt ou Ctrl+Maj avec une lettre, un chiffre ou une touche F. Échap annule.\nAucune réaction ? Il est déjà utilisé.", "Alt o Ctrl+Maiusc con una lettera, un numero o un tasto F. Esc annulla.\nNessuna reazione? È già in uso.", "Alt o Ctrl+Mayús con una letra, un número o una tecla F. Esc cancela.\n¿No reacciona? Ya está en uso." } },
         { "keyTaken", new[] { "{0} benutzt schon ein anderes Programm.", "{0} is already used by another program.", "{0} est déjà utilisé par un autre programme.", "{0} è già usata da un altro programma.", "{0} ya lo usa otro programa." } },
         { "saveFailed", new[] { "Speichern hat nicht geklappt:", "Saving failed:", "L'enregistrement a échoué :", "Salvataggio non riuscito:", "No se pudo guardar:" } },
+        { "screen", new[] { "Bildschirm", "Screen", "Écran", "Schermo", "Pantalla" } },
+        { "allScreens", new[] { "Alle Bildschirme", "All screens", "Tous les écrans", "Tutti gli schermi", "Todas las pantallas" } },
+        { "screenNo", new[] { "Bildschirm {0}", "Screen {0}", "Écran {0}", "Schermo {0}", "Pantalla {0}" } },
+        { "preview", new[] { "Vorschau", "Preview", "Aperçu", "Anteprima", "Vista previa" } },
         { "cloud", new[] { "Cloud-Sitzungen", "Cloud sessions", "Sessions cloud", "Sessioni cloud", "Sesiones en la nube" } },
         { "on", new[] { "An", "On", "Activé", "Attivo", "Activado" } },
         { "off", new[] { "Aus", "Off", "Désactivé", "Disattivo", "Desactivado" } },
@@ -1625,33 +1679,38 @@ class MenuForm : ClaudeForm
     readonly Hotkey hotkey;
     readonly Cloud cloud;
     readonly Action<Updater.Release> found;
-    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), cloudLabel = new Label(), linkLabel = new Label(), hint = new Label();
+    readonly Action showPreview;
+    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), screenLabel = new Label(), cloudLabel = new Label(), linkLabel = new Label(), hint = new Label();
     readonly TextBox link = new TextBox { BorderStyle = BorderStyle.FixedSingle, MaxLength = 300 };
     readonly ClaudeButton check = new ClaudeButton(true), settings = new ClaudeButton(false),
-        language = new ClaudeButton(false), keys = new ClaudeButton(false), cloudButton = new ClaudeButton(false), saveLink = new ClaudeButton(false), back = new ClaudeButton(false);
+        language = new ClaudeButton(false), keys = new ClaudeButton(false), screen = new ClaudeButton(false), preview = new ClaudeButton(false), cloudButton = new ClaudeButton(false), saveLink = new ClaudeButton(false), back = new ClaudeButton(false);
     readonly LogoButton logo = new LogoButton();
     string status = "", problem = ""; // problem: Meldung in den Einstellungen
     readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer { Interval = 1000 };
     bool inSettings, checking, recording, closing;
 
-    public MenuForm(Hotkey h, Cloud c, Action<Updater.Release> onFound) : base(370, 240)
+    public MenuForm(Hotkey h, Cloud c, Action<Updater.Release> onFound, Action onPreview) : base(370, 240)
     {
         hotkey = h;
         cloud = c;
         found = onFound;
+        showPreview = onPreview;
         check.Bounds = Box(16, 122, 338, 36);
         languageLabel.Bounds = Box(16, 52, 150, 32);
         language.Bounds = Box(170, 52, 184, 32);
         hotkeyLabel.Bounds = Box(16, 92, 150, 32);
         keys.Bounds = Box(170, 92, 184, 32);
-        cloudLabel.Bounds = Box(16, 132, 150, 32);
-        cloudButton.Bounds = Box(170, 132, 184, 32);
-        linkLabel.Bounds = Box(16, 170, 338, 24);
-        link.Bounds = Box(16, 199, 226, 26);
-        saveLink.Bounds = Box(250, 196, 104, 32);
-        hint.Bounds = Box(16, 236, 338, 58);
-        language.OrangeHover = keys.OrangeHover = cloudButton.OrangeHover = saveLink.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
-        languageLabel.TextAlign = hotkeyLabel.TextAlign = cloudLabel.TextAlign = linkLabel.TextAlign = ContentAlignment.MiddleLeft;
+        screenLabel.Bounds = Box(16, 132, 88, 32);
+        screen.Bounds = Box(106, 132, 138, 32);
+        preview.Bounds = Box(250, 132, 104, 32);
+        cloudLabel.Bounds = Box(16, 172, 150, 32);
+        cloudButton.Bounds = Box(170, 172, 184, 32);
+        linkLabel.Bounds = Box(16, 210, 338, 24);
+        link.Bounds = Box(16, 239, 226, 26);
+        saveLink.Bounds = Box(250, 236, 104, 32);
+        hint.Bounds = Box(16, 276, 338, 58);
+        language.OrangeHover = keys.OrangeHover = screen.OrangeHover = preview.OrangeHover = cloudButton.OrangeHover = saveLink.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
+        languageLabel.TextAlign = hotkeyLabel.TextAlign = screenLabel.TextAlign = cloudLabel.TextAlign = linkLabel.TextAlign = ContentAlignment.MiddleLeft;
 
         check.Click += delegate { Check(); };
         logo.Click += delegate { OpenGitHub(); };
@@ -1659,10 +1718,12 @@ class MenuForm : ClaudeForm
         back.Click += delegate { Switch(false); };
         language.Click += delegate { ChooseLanguage(); };
         keys.Click += delegate { if (recording) StopRecording(); else Record(); };
+        screen.Click += delegate { ChooseScreen(); };
+        preview.Click += delegate { if (recording) StopRecording(); showPreview(); };
         cloudButton.Click += delegate { ChooseCloud(); };
         saveLink.Click += delegate { SaveLink(); };
         link.Enter += delegate { if (recording) StopRecording(); };
-        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, cloudLabel, cloudButton,
+        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, screenLabel, screen, preview, cloudLabel, cloudButton,
             linkLabel, link, saveLink, hint, logo, settings, back });
         refresh.Tick += delegate { if (inSettings) Fill(); }; // Verbindung zur Cloud
         refresh.Start();
@@ -1676,12 +1737,12 @@ class MenuForm : ClaudeForm
         problem = "";
         // Nur hier fuellen, damit Getipptes nicht verloren geht
         link.Text = Config.Current.cloudHost == "" ? "" : "https://" + Config.Current.cloudHost;
-        SetHeight(inSettings ? 344 : 240);
-        int bottom = inSettings ? 298 : 194;
+        SetHeight(inSettings ? 384 : 240);
+        int bottom = inSettings ? 338 : 194;
         logo.Bounds = Box(16, bottom, 32, 32);
         settings.Bounds = back.Bounds = Box(214, bottom, 140, 32);
         info.Visible = check.Visible = settings.Visible = !inSettings;
-        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = cloudLabel.Visible = cloudButton.Visible
+        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = screenLabel.Visible = screen.Visible = preview.Visible = cloudLabel.Visible = cloudButton.Visible
             = linkLabel.Visible = link.Visible = saveLink.Visible = hint.Visible = back.Visible = inSettings;
         ActiveControl = inSettings ? back : check;
         Fill();
@@ -1701,6 +1762,10 @@ class MenuForm : ClaudeForm
         language.Text = i < 0 ? L.T("auto") : L.Names[i];
         hotkeyLabel.Text = L.T("hotkey");
         keys.Text = recording ? L.T("press") : Hotkey.Name(Config.Current.mods, Config.Current.key);
+        screenLabel.Text = L.T("screen");
+        int chosen = Screens.Chosen(Screens.All());
+        screen.Text = chosen < 0 ? L.T("allScreens") : L.T("screenNo", (chosen + 1).ToString());
+        preview.Text = L.T("preview");
         cloudLabel.Text = L.T("cloud");
         cloudButton.Text = L.T(Config.Current.cloudOn ? "on" : "off");
         linkLabel.Text = L.T("link");
@@ -1757,6 +1822,31 @@ class MenuForm : ClaudeForm
             Save();
         });
         if (code == Config.Current.language) item.Font = new Font(Font, FontStyle.Bold);
+    }
+
+    void ChooseScreen()
+    {
+        if (recording) StopRecording();
+        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Font, Renderer = new MenuRenderer() };
+        List<Screen> all = Screens.All();
+        int chosen = Screens.Chosen(all);
+        AddScreen(menu, "", L.T("allScreens"), chosen < 0);
+        for (int i = 0; i < all.Count; i++)
+            AddScreen(menu, all[i].DeviceName, L.T("screenNo", (i + 1).ToString())
+                + " (" + all[i].Bounds.Width + " × " + all[i].Bounds.Height + ")", i == chosen);
+        menu.Closed += delegate { BeginInvoke(new Action(menu.Dispose)); };
+        menu.Show(screen, 0, screen.Height);
+    }
+
+    void AddScreen(ContextMenuStrip menu, string device, string name, bool bold)
+    {
+        ToolStripMenuItem item = AddItem(menu, name, delegate
+        {
+            Config.Current.screen = device;
+            Save();
+        });
+        item.Width = Box(0, 0, 240, 0).Width; // Platz fuer die Aufloesung
+        if (bold) item.Font = new Font(Font, FontStyle.Bold);
     }
 
     void ChooseCloud()

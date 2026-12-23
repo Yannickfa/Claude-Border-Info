@@ -100,6 +100,7 @@ public static class Mouse {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
     public static bool Vis() { IntPtr h = FindWindow(null, "Border Info"); return h != IntPtr.Zero && IsWindowVisible(h); }
+    public static bool Border() { IntPtr h = FindWindow(null, "ClaudeRand"); return h != IntPtr.Zero && IsWindowVisible(h); }
     public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
 }
 '@
@@ -135,6 +136,20 @@ function EnterLink($text) {
     [Mouse]::Click([int]($script:last.X - 60), [int]($script:last.Y + 16)); Start-Sleep -Milliseconds 300
     [System.Windows.Forms.SendKeys]::SendWait('{HOME}+{END}{DEL}' + $text); Start-Sleep -Milliseconds 300
 }
+
+Check (![Mouse]::Border()) 'Ohne Claude kein Rand'
+Click 'Vorschau'; Shot '2b-vorschau'
+Check ([Mouse]::Border() -and [Mouse]::Vis()) 'Vorschau zeigt den Rand, das Menue bleibt offen'
+Start-Sleep 4
+Check (![Mouse]::Border() -and [Mouse]::Vis()) 'Vorschau verschwindet wieder'
+Click 'Alle Bildschirme'; Shot '2c-bildschirme'; ClickItem 1; Shot '2d-ein-bildschirm'
+Check ((Settings) -match '"screen":"[^"]*DISPLAY\d+"') 'Ein Bildschirm gewaehlt'
+Click 'Vorschau'; Shot '2e-vorschau-ein-bildschirm'
+Check ([Mouse]::Border()) 'Vorschau auf dem gewaehlten Bildschirm'
+Click 'Bildschirm 1'; ClickItem 0
+Check ((Settings) -match '"screen":""') 'Wieder alle Bildschirme'
+Start-Sleep 4
+
 $link = 'beispiel-default-rtdb.europe-west1.firebasedatabase.app'
 
 [System.Windows.Forms.Clipboard]::SetText("https://$link/")
