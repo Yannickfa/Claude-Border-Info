@@ -1896,12 +1896,12 @@ final class MenuPanel: ClaudePanel {
     private func saveLink() -> Bool {
         stopRecording()
         let empty = link.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard let (host, channel) = empty ? ("", "") : Cloud.hostOf(link.stringValue) else {
+        guard let found = empty ? (host: "", channel: "") : Cloud.hostOf(link.stringValue) else {
             problem = L.t("linkBad")
             fill()
             return false
         }
-        let old = Config.current
+        let old = Config.current, host = found.host, channel = found.channel
         let fromPc = channel != "" // Link von einem anderen Computer: Kanal uebernehmen und gleich einschalten
         let changed = host != old.cloudHost || (fromPc && (channel != old.cloud || !old.cloudOn))
         Config.current.cloudHost = host
@@ -1975,7 +1975,7 @@ final class MenuPanel: ClaudePanel {
     override func cancelOperation(_ sender: Any?) { if inSettings { show(false) } else { close() } }
 
     // Wie jedes Menue: Klick daneben schliesst
-    func windowDidResignKey(_ n: Notification) { if !closed { close() } }
+    @objc func windowDidResignKey(_ n: Notification) { if !closed { close() } }
 
     override func close() {
         if closed { return }
