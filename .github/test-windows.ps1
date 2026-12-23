@@ -122,7 +122,7 @@ Click 'Aus'; ClickItem 0
 Check ((Settings) -match '"cloudOn":true') 'Cloud wieder eingeschaltet'
 EnterLink '{ENTER}'
 Check ((Settings) -match '"cloudHost":""' -and (Settings) -match '"cloudOn":false') 'Leeres Feld entfernt den Link'
-Click 'Zurück'; Shot '10-menue'; Dump
+Click ('Zur' + [char]0xFC + 'ck'); Shot '10-menue'; Dump
 
 Get-Process ClaudeRand | Stop-Process -Force
 $p = Start-Process "$root\dist\ClaudeRand.exe" '/uninstall', '/quiet' -Wait -PassThru
