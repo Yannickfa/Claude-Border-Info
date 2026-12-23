@@ -10,6 +10,13 @@ on:
 permissions:
   contents: read
 jobs:
+  cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cloud-Skript pruefen
+        run: python3 cloud/test-border-info.py
   build:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -37,7 +44,7 @@ jobs:
 
   release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, cloud]
     runs-on: ubuntu-latest
     permissions:
       contents: write

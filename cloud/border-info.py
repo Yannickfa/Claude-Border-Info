@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Claude Border Info in der Cloud: meldet den Status einer Cloud-Sitzung an den PC.
 
-  border-info.py install <datenbank> <kanal>   traegt die Status-Hooks in ~/.claude/settings.json ein
+  border-info.py install <datenbank> <kanal>   traegt die Status-Hooks in ~/.claude/settings.json ein.
+                                               Jeder weitere Aufruf ergaenzt ein Ziel (Konto oder Geraet)
   border-info.py hook                          wird von Claude Code aufgerufen, liest ein Ereignis von stdin
 
 Der Status liegt in der eigenen Firebase-Datenbank des Nutzers (Regeln: firebase-rules.json).
@@ -14,6 +15,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
 import urllib.request
 
@@ -99,17 +101,28 @@ def apply(state, e):
     return True
 
 
-def due(state, status, now):
+def targets():
+    """Alle Ziele aus config.json. Bis 1.2.4 stand dort nur eines, ohne Liste."""
+    try:
+        with open(CONFIG) as f:
+            config = json.load(f)
+        found = config["targets"] if "targets" in config else [config]
+        return [{"host": t["host"], "channel": t["channel"]} for t in found]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def due(sent, status, now):
     """Nur Wechsel melden, damit Claude nicht bei jedem Befehl auf das Netz wartet."""
-    if status == state["sent"]:
-        return status == "work" and now - state["sent_at"] >= REPEAT and now - state["failed_at"] >= RETRY
-    return status != "work" or now - state["failed_at"] >= RETRY
+    if status == sent["status"]:
+        return status == "work" and now - sent["sent_at"] >= REPEAT and now - sent["failed_at"] >= RETRY
+    return status != "work" or now - sent["failed_at"] >= RETRY
 
 
-def send(config, session, status):
+def send(target, session, status):
     # BORDER_INFO_SERVER: nur zum Testen gegen den Firebase-Emulator
-    server = os.environ.get("BORDER_INFO_SERVER") or "https://" + config["host"]
-    url = "%s/%s/%s.json?print=silent" % (server, config["channel"], session)
+    server = os.environ.get("BORDER_INFO_SERVER") or "https://" + target["host"]
+    url = "%s/%s/%s.json?print=silent" % (server, target["channel"], session)
     body = None if status == "idle" else json.dumps({"s": status, "t": {".sv": "timestamp"}}).encode()
     request = urllib.request.Request(url, data=body, method="PUT" if body else "DELETE",
                                      headers={"User-Agent": "ClaudeRand"})
@@ -117,22 +130,33 @@ def send(config, session, status):
         reply.read()
 
 
+def report(target, sent, session, status, now):
+    for _ in range(2):
+        try:
+            send(target, session, status)
+            sent.update(status=status, sent_at=now, failed_at=0)
+            break
+        except Exception:
+            if time.time() - now > 1:
+                break  # Claude nicht laenger aufhalten
+
+
 def hook():
     e = json.load(sys.stdin)
     if not e.get("session_id"):
         return
-    with open(CONFIG) as f:
-        config = json.load(f)
     session = hashlib.sha256(str(e["session_id"]).encode()).hexdigest()[:16]
     # Parallele Hooks nacheinander abarbeiten
     with open(os.path.join(HOME, session + ".json"), "a+") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
-        state = {"status": "idle", "pending": [], "sent": "idle", "sent_at": 0, "failed_at": 0}
+        state = {"status": "idle", "pending": [], "sent": {}}
         try:
             state.update(json.loads(f.read()))
         except ValueError:
             pass  # neue Sitzung
+        if not isinstance(state["sent"], dict):
+            state["sent"] = {}  # Sitzung lief schon mit der Fassung bis 1.2.4
         if not apply(state, e):
             return
 
@@ -145,18 +169,20 @@ def hook():
         save()  # vor dem Senden: der Status stimmt auch, wenn Claude den Hook abbricht
         status = "wait" if state["pending"] else state["status"]
         now = time.time()
-        if not due(state, status, now):
-            return
-        state["failed_at"] = now
-        for _ in range(2):
-            try:
-                send(config, session, status)
-                state.update(sent=status, sent_at=now, failed_at=0)
-                break
-            except Exception:
-                if time.time() - now > 1:
-                    break  # Claude nicht laenger aufhalten
-        save()
+        # Je Ziel merken, was es zuletzt bekam: faellt eines aus, bekommen die anderen ihre Meldung trotzdem
+        threads = []
+        for target in targets():
+            sent = state["sent"].setdefault(target["host"] + "/" + target["channel"],
+                                            {"status": "idle", "sent_at": 0, "failed_at": 0})
+            if due(sent, status, now):
+                sent["failed_at"] = now
+                threads.append(threading.Thread(target=report, args=(target, sent, session, status, now)))
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        if threads:
+            save()
 
 
 def is_ours(h):
@@ -187,13 +213,16 @@ def install(host, channel):
     os.makedirs(HOME, exist_ok=True)
     if os.path.realpath(__file__) != os.path.realpath(SCRIPT):
         shutil.copyfile(__file__, SCRIPT)
+    # Ergaenzen statt ersetzen: jede Zeile im Setup-Skript ist ein eigenes Konto oder Geraet
+    target = {"host": host, "channel": channel}
+    found = [t for t in targets() if t != target] + [target]
     with open(CONFIG, "w") as f:
-        json.dump({"host": host, "channel": channel}, f)
+        json.dump({"targets": found}, f)
     os.chmod(CONFIG, 0o600)
     with open(settings + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
     os.replace(settings + ".tmp", settings)
-    print("Claude Border Info: Hooks eingetragen")
+    print("Claude Border Info: Hooks eingetragen, Ziele: %d" % len(found))
 
 
 if __name__ == "__main__":
