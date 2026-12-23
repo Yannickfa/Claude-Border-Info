@@ -16,6 +16,21 @@ function Shot($name) {
     $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
     $i.Save("$shots\$name.png"); $g.Dispose(); $i.Dispose()
 }
+# Zaehlt Punkte im Orange des Logos
+function Orange($x, $y, $w, $h) {
+    $i = New-Object System.Drawing.Bitmap $w, $h
+    $g = [System.Drawing.Graphics]::FromImage($i)
+    $g.CopyFromScreen($x, $y, 0, 0, $i.Size)
+    $n = 0
+    for ($a = 0; $a -lt $w; $a++) { for ($b = 0; $b -lt $h; $b++) {
+        $c = $i.GetPixel($a, $b); if ($c.R -gt 225 -and $c.G -gt 70 -and $c.G -lt 140 -and $c.B -lt 50) { $n++ }
+    } }
+    $g.Dispose(); $i.Dispose(); return $n
+}
+function TaskbarOrange {
+    $b = [System.Windows.Forms.Screen]::PrimaryScreen; $h = $b.Bounds.Bottom - $b.WorkingArea.Bottom
+    return Orange 0 $b.WorkingArea.Bottom $b.Bounds.Width $h
+}
 function Dump {
     foreach ($p in Get-Process ClaudeRand -ErrorAction SilentlyContinue) {
         $pc = New-Object System.Windows.Automation.PropertyCondition $auto::ProcessIdProperty, $p.Id
@@ -99,6 +114,8 @@ public static class Mouse {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string n);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, [Out] int[] r);
+    public static int[] Rect() { var r = new int[4]; GetWindowRect(FindWindow(null, "Border Info"), r); return r; }
     public static bool Vis() { IntPtr h = FindWindow(null, "Border Info"); return h != IntPtr.Zero && IsWindowVisible(h); }
     public static bool Border() { IntPtr h = FindWindow(null, "ClaudeRand"); return h != IntPtr.Zero && IsWindowVisible(h); }
     public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
@@ -125,8 +142,14 @@ Check ((Get-Content "$dir\state\test-1.json" -Raw) -match '"status":"work"') 'Ho
 [IO.File]::WriteAllText("$dir\settings.json", '{"language":"de","mods":1,"key":67}')
 Start-Process $exe; Start-Sleep 3
 Check (@(Get-Process ClaudeRand).Count -eq 1) 'Programm laeuft'
+$before = TaskbarOrange
 OpenMenu
 Shot '1-menue'
+$r = [Mouse]::Rect()
+$n = Orange $r[0] $r[1] 40 34
+Check ($n -ge 20) "Logo in der Titelleiste ($n Punkte)"
+$n = (TaskbarOrange) - $before
+Check ($n -ge 20) "Logo in der Taskleiste ($n Punkte mehr als vorher)"
 Click 'Einstellungen'; Shot '2-einstellungen'
 
 function Settings { Get-Content "$dir\settings.json" -Raw }
