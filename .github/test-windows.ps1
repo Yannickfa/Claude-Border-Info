@@ -34,7 +34,7 @@ function Click($name) {
                 $e = $w.FindFirst($scope::Descendants, $c)
                 if ($e) {
                     # Echter Mausklick: das Aufklappmenue wuerde InvokePattern blockieren
-                    $r = $e.Current.BoundingRectangle
+                    $r = $script:last = $e.Current.BoundingRectangle
                     [Mouse]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
                     Start-Sleep -Milliseconds 700
                     return
@@ -44,6 +44,23 @@ function Click($name) {
         Start-Sleep -Milliseconds 250
     }
     Shot 'fehler'; Dump; throw "Nicht gefunden: $name"
+}
+# Eintraege eines Aufklappmenues haben fuer die Automatisierung keinen Namen: nach Position (32 Pixel hoch)
+function ClickItem($index) {
+    $c = New-Object System.Windows.Automation.PropertyCondition $auto::NameProperty, ''
+    foreach ($p in Get-Process ClaudeRand) {
+        $pc = New-Object System.Windows.Automation.PropertyCondition $auto::ProcessIdProperty, $p.Id
+        $both = New-Object System.Windows.Automation.AndCondition $c, $pc
+        foreach ($w in $auto::RootElement.FindAll($scope::Descendants, $both)) {
+            $r = $w.Current.BoundingRectangle
+            if ($r.X -eq $script:last.X -and $r.Y -ge $script:last.Bottom - 1) {
+                [Mouse]::Click([int]($r.X + 30), [int]($r.Y + 18 + 32 * $index))
+                Start-Sleep -Milliseconds 700
+                return
+            }
+        }
+    }
+    Shot 'fehler'; Dump; throw "Kein Aufklappmenue fuer Eintrag $index"
 }
 Add-Type @'
 using System; using System.Runtime.InteropServices;
@@ -70,17 +87,17 @@ Start-Process $exe; Start-Sleep 3
 Check (@(Get-Process ClaudeRand).Count -eq 1) 'Programm laeuft'
 Start-Process $exe; Start-Sleep 2   # zweiter Start oeffnet das Menue
 Shot '1-menue'
-Click 'Einstellungen'; Shot '2-einstellungen'; Dump
+Click 'Einstellungen'; Shot '2-einstellungen'
 
 [System.Windows.Forms.Clipboard]::SetText('hallo')
-Click 'Aus'; Shot '3-auswahl'; Dump; Click 'Einschalten'; Shot '4-ohne-datenbank'
+Click 'Aus'; Shot '3-auswahl'; ClickItem 0; Shot '4-ohne-datenbank'
 Check (!((Get-Content "$dir\settings.json" -Raw) -match '"cloudOn":true')) 'Ohne Adresse bleibt die Cloud aus'
 
 [System.Windows.Forms.Clipboard]::SetText('https://beispiel-default-rtdb.europe-west1.firebasedatabase.app/')
-Click 'Aus'; Click 'Einschalten'; Shot '5-eingeschaltet'
+Click 'Aus'; ClickItem 0; Shot '5-eingeschaltet'; Dump
 Check ((Get-Content "$dir\settings.json" -Raw) -match '"cloudOn":true') 'Cloud eingeschaltet'
 Check ([System.Windows.Forms.Clipboard]::GetText() -match '^curl .*/v[0-9.]+/cloud/border-info\.py .* install beispiel-default-rtdb\.europe-west1\.firebasedatabase\.app border-info-[0-9a-f]{32} \|\| true') 'Setup-Skript kopiert'
-Click 'An'; Click 'Ausschalten'; Shot '6-ausgeschaltet'
+Click 'An'; ClickItem 1; Shot '6-ausgeschaltet'
 Check ((Get-Content "$dir\settings.json" -Raw) -match '"cloudOn":false') 'Cloud ausgeschaltet'
 
 Get-Process ClaudeRand | Stop-Process -Force
