@@ -84,6 +84,8 @@ Das gilt für alle Repos, die diese Cloud-Umgebung benutzen. Bei mehreren Umgebu
 
 Cloud-Sitzungen erreichen deinen PC nicht direkt, deshalb läuft ihr Status über deine eigene Datenbank bei Google: nur „arbeitet“, „wartet“, „fertig“ oder „Fehler“, die Uhrzeit und eine gehashte Sitzungskennung, keine Chat-Inhalte. Der Kanalname im Setup-Skript ist geheim: Wer ihn und die Adresse kennt, kann den Status mitlesen oder fälschen. Veröffentliche ihn nicht.
 
+**Weiterer Windows-PC:** Am ersten PC **Cloud-Sitzungen > Link für anderen PC** wählen. Am zweiten PC Border Info (ab 1.1.2) installieren, diesen Link bei **Link der Firebase-Datenbank** einfügen und speichern. Das genügt, die Cloud-Sitzungen schalten sich dabei selbst ein. Der Link enthält den geheimen Kanalnamen, deshalb reicht der normale Link aus Firebase dafür nicht.
+
 Neue Datenbank: den Link ersetzen und speichern, danach das Setup-Skript mit **Cloud-Sitzungen > Skript kopieren** neu holen und die Schritte 3 bis 5 wiederholen. Ein leeres Feld entfernt den Link.
 
 Ausschalten: am PC im selben Menü auf **Ausschalten**. Damit auch die Cloud nichts mehr sendet, die Zeile aus dem Setup-Skript der Umgebung löschen.

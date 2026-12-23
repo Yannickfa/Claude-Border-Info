@@ -114,9 +114,23 @@ Click 'Aus'; ClickItem 0; Shot '8-eingeschaltet'
 Check ((Settings) -match '"cloudOn":true') 'Nach Neustart mit gespeichertem Link eingeschaltet'
 Check ([System.Windows.Forms.Clipboard]::GetText() -match ('^curl .*/v[0-9.]+/cloud/border-info\.py .* install ' + [regex]::Escape($link) + ' border-info-[0-9a-f]{32} \|\| true')) 'Setup-Skript kopiert'
 
+# Zweiter PC: leere Einstellungen, nur der kopierte Link
+$channel = [regex]::Match((Settings), 'border-info-[0-9a-f]{32}').Value
+Click 'An'; Shot '8b-auswahl'; ClickItem 1; Shot '8c-link-kopiert'
+$pcLink = [System.Windows.Forms.Clipboard]::GetText()
+Check ($pcLink -eq "https://$link/$channel") 'Link fuer anderen PC kopiert'
+Get-Process ClaudeRand | Stop-Process -Force
+[IO.File]::WriteAllText("$dir\settings.json", '{"language":"de","mods":1,"key":67}')
+Start-Process $exe; Start-Sleep 3; Start-Process $exe; Start-Sleep 2
+Click 'Einstellungen'
+EnterLink $pcLink.Substring(0, $pcLink.Length - 3); Click 'Speichern'
+Check (!((Settings) -match 'cloudOn":true')) 'Unvollstaendiger Link wird abgelehnt'
+EnterLink $pcLink; Click 'Speichern'; Shot '8d-zweiter-pc'; Dump
+Check ((Settings) -match $channel -and (Settings) -match '"cloudOn":true' -and (Settings) -match [regex]::Escape($link)) 'Zweiter PC: nur Link einfuegen genuegt'
+
 EnterLink 'neu.firebaseio.com{ENTER}'; Shot '9-geaendert'
 Check ((Settings) -match '"cloudHost":"neu.firebaseio.com"') 'Enter speichert, auch ohne https'
-Click 'An'; ClickItem 1
+Click 'An'; ClickItem 2
 Check ((Settings) -match '"cloudOn":false') 'Cloud ausgeschaltet'
 Click 'Aus'; ClickItem 0
 Check ((Settings) -match '"cloudOn":true') 'Cloud wieder eingeschaltet'
