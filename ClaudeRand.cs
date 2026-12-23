@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.1.1")]
+[assembly: AssemblyInformationalVersion("1.1.2")]
 
 static class Program
 {
@@ -580,15 +580,26 @@ class Cloud
     public static bool Valid(string channel) { return channel != null && channelRule.IsMatch(channel); }
     public static bool ValidHost(string host) { return host != null && hostRule.IsMatch(host); }
 
-    /// Aus dem Link der Datenbank den Servernamen holen, auch ohne https://, sonst null
-    public static string HostOf(string text)
+    /// Link fuer weitere PCs: enthaelt auch den geheimen Kanal
+    public static string PcLink(string host, string channel) { return "https://" + host + "/" + channel; }
+
+    public static string HostOf(string text) { string channel; return HostOf(text, out channel); }
+
+    /// Aus dem Link der Datenbank den Servernamen holen, auch ohne https://, sonst null.
+    /// channel ist nur bei einem Link fuer weitere PCs gesetzt, sonst leer
+    public static string HostOf(string text, out string channel)
     {
         Uri u;
+        channel = "";
         if (text == null) return null;
         text = text.Trim();
         if (text.IndexOf("://", StringComparison.Ordinal) < 0) text = "https://" + text;
         if (!Uri.TryCreate(text, UriKind.Absolute, out u) || u.Scheme != "https") return null;
-        return ValidHost(u.Host) ? u.Host : null;
+        if (!ValidHost(u.Host)) return null;
+        string path = u.AbsolutePath.Trim('/');
+        if (Valid(path)) channel = path;
+        else if (path.StartsWith("border-info", StringComparison.Ordinal)) return null; // unvollstaendig kopiert
+        return u.Host;
     }
 
     public static string NewChannel()
@@ -1407,6 +1418,9 @@ static class L
         { "save", new[] { "Speichern", "Save", "Enregistrer", "Salva", "Guardar" } },
         { "saved", new[] { "Gespeichert.", "Saved.", "Enregistré.", "Salvato.", "Guardado." } },
         { "linkChanged", new[] { "Gespeichert. Kopiere jetzt das Setup-Skript neu und erlaube die neue Adresse in der Cloud-Umgebung.", "Saved. Now copy the setup script again and allow the new address in the cloud environment.", "Enregistré. Recopiez le script et autorisez la nouvelle adresse dans l'environnement cloud.", "Salvato. Copia di nuovo lo script e consenti il nuovo indirizzo nell'ambiente cloud.", "Guardado. Copia de nuevo el script y permite la nueva dirección en el entorno en la nube." } },
+        { "copyLink", new[] { "Link für anderen PC", "Link for another PC", "Lien pour un autre PC", "Link per un altro PC", "Enlace para otro PC" } },
+        { "linkCopied", new[] { "Link kopiert. Am anderen PC hier einfügen und speichern. Er ist geheim, also nicht veröffentlichen.", "Link copied. Paste and save it here on the other PC. It is secret, so do not publish it.", "Lien copié. Collez-le ici sur l'autre PC et enregistrez. Il est secret, ne le publiez pas.", "Link copiato. Incollalo qui sull'altro PC e salva. È segreto, non pubblicarlo.", "Enlace copiado. Pégalo aquí en el otro PC y guarda. Es secreto, no lo publiques." } },
+        { "pcLinked", new[] { "Gespeichert und eingeschaltet. Dieser PC zeigt jetzt dieselben Cloud-Sitzungen.", "Saved and turned on. This PC now shows the same cloud sessions.", "Enregistré et activé. Ce PC affiche maintenant les mêmes sessions cloud.", "Salvato e attivato. Questo PC mostra ora le stesse sessioni cloud.", "Guardado y activado. Este PC muestra ahora las mismas sesiones en la nube." } },
         { "linkBad", new[] { "Das ist kein Link einer Realtime Database. Er endet auf .firebasedatabase.app oder .firebaseio.com.", "This is not a Realtime Database link. It ends in .firebasedatabase.app or .firebaseio.com.", "Ce n'est pas un lien Realtime Database. Il finit par .firebasedatabase.app ou .firebaseio.com.", "Non è un link di Realtime Database. Finisce con .firebasedatabase.app o .firebaseio.com.", "No es un enlace de Realtime Database. Termina en .firebasedatabase.app o .firebaseio.com." } },
         { "cloudOk", new[] { "Cloud: verbunden", "Cloud: connected", "Cloud : connecté", "Cloud: connesso", "Nube: conectado" } },
         { "cloudWait", new[] { "Cloud: verbindet …", "Cloud: connecting …", "Cloud : connexion …", "Cloud: connessione …", "Nube: conectando …" } },
@@ -1752,6 +1766,7 @@ class MenuForm : ClaudeForm
         if (Config.Current.cloudOn)
         {
             AddItem(menu, L.T("copySetup"), CopySetup);
+            AddItem(menu, L.T("copyLink"), CopyLink);
             AddItem(menu, L.T("turnOff"), delegate { SetCloud(false); });
         }
         else AddItem(menu, L.T("turnOn"), delegate { SetCloud(true); if (problem == "") CopySetup(); });
@@ -1776,16 +1791,23 @@ class MenuForm : ClaudeForm
     bool SaveLink()
     {
         if (recording) StopRecording();
-        string host = link.Text.Trim() == "" ? "" : Cloud.HostOf(link.Text);
+        string channel = "", host = link.Text.Trim() == "" ? "" : Cloud.HostOf(link.Text, out channel);
         if (host == null) { problem = L.T("linkBad"); Fill(); return false; }
-        bool changed = host != Config.Current.cloudHost;
+        bool fromPc = channel != ""; // Link von einem anderen PC: Kanal uebernehmen und gleich einschalten
+        bool changed = host != Config.Current.cloudHost
+            || (fromPc && (channel != Config.Current.cloud || !Config.Current.cloudOn));
         Config.Current.cloudHost = host;
+        if (fromPc)
+        {
+            Config.Current.cloud = channel;
+            Config.Current.cloudOn = true;
+        }
         if (host == "") Config.Current.cloudOn = false;
         else link.Text = "https://" + host;
         Save();
         if (changed) cloud.Start(Config.Current);
         if (problem != "") return false;
-        problem = L.T(changed && Config.Current.cloudOn ? "linkChanged" : "saved");
+        problem = L.T(fromPc ? "pcLinked" : changed && Config.Current.cloudOn ? "linkChanged" : "saved");
         Fill();
         return true;
     }
@@ -1797,9 +1819,16 @@ class MenuForm : ClaudeForm
         link.ForeColor = Theme.Ink;
     }
 
+    void CopyLink() { Copy(Cloud.PcLink(Config.Current.cloudHost, Config.Current.cloud), L.T("linkCopied")); }
+
     void CopySetup()
     {
-        try { Clipboard.SetText(Cloud.SetupScript(Config.Current.cloudHost, Config.Current.cloud)); problem = L.T("setupCopied", Config.Current.cloudHost); }
+        Copy(Cloud.SetupScript(Config.Current.cloudHost, Config.Current.cloud), L.T("setupCopied", Config.Current.cloudHost));
+    }
+
+    void Copy(string text, string message)
+    {
+        try { Clipboard.SetText(text); problem = message; }
         catch (Exception x) { problem = L.T("copyFailed") + " " + x.GetBaseException().Message; }
         Fill();
     }
