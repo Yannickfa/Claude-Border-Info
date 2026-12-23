@@ -32,19 +32,13 @@ function HasWindow {
     }
     return $false
 }
-# Ein zweiter Start oeffnet das Menue. Nimmt ihm ein anderes Fenster den Fokus, schliesst es sich absichtlich: nochmal
+# Mit Alt+C wie ein Nutzer: Nur dann gibt Windows dem Menue sicher den Fokus, ohne den es sich absichtlich schliesst
 function OpenMenu {
-    for ($try = 1; $try -le 3; $try++) {
-        Start-Process $exe
-        $seen = $false
-        for ($n = 0; $n -lt 30; $n++) { Start-Sleep -Milliseconds 100; if (HasWindow) { $seen = $true } elseif ($seen) { break } }
-        if (HasWindow) { return }
-        $f = Get-Process -Id ([Mouse]::Foreground()) -ErrorAction SilentlyContinue
-        Write-Host "INFO Versuch ${try}: Menue nicht offen, kurz gesehen=$seen, im Vordergrund: $($f.ProcessName) '$($f.MainWindowTitle)'"
-        Get-Process ClaudeRand -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "INFO   Prozess $($_.Id) seit $($_.StartTime.ToString('HH:mm:ss.f'))" }
-    }
+    [Mouse]::AltC(); Start-Sleep 2
+    if (HasWindow) { return }
+    $f = Get-Process -Id ([Mouse]::Foreground()) -ErrorAction SilentlyContinue
+    Write-Host "INFO im Vordergrund: $($f.ProcessName) '$($f.MainWindowTitle)'"
     Shot 'fehler'
-    Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-3); Level=2} -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "INFO $($_.ProviderName): $($_.Message)" }
     throw 'Menue oeffnet sich nicht'
 }
 function Click($name) {
@@ -92,6 +86,8 @@ public static class Mouse {
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
     public static int Foreground() { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
+    [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+    public static void AltC() { foreach (int k in new[] { 18, 67, -67, -18 }) keybd_event((byte)Math.Abs(k), 0, k < 0 ? 2u : 0u, UIntPtr.Zero); }
     public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
 }
 '@
@@ -103,11 +99,6 @@ Check ((Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw) -match 'Claud
 
 $in = "$env:TEMP\ereignis.json"
 [IO.File]::WriteAllText($in, '{"session_id":"test-1","hook_event_name":"UserPromptSubmit"}')
-# Das Setup startet das Programm ueber den Explorer, das kann dauern. Ein verspaeteter Start
-# wirkt wie ein zweiter Doppelklick und wuerde spaeter das Menue wieder schliessen
-$t0 = Get-Date
-while (!(Get-Process ClaudeRand -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 200 }
-Write-Host ("INFO Start durch das Setup nach {0:n1} s: {1}" -f ((Get-Date) - $t0).TotalSeconds, [bool](Get-Process ClaudeRand -ErrorAction SilentlyContinue))
 Get-Process ClaudeRand -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Process $exe 'hook' -RedirectStandardInput $in -Wait
 Check ((Get-Content "$dir\state\test-1.json" -Raw) -match '"status":"work"') 'Hook schreibt den Status'
