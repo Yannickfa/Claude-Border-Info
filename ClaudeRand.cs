@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.2.3")]
+[assembly: AssemblyInformationalVersion("1.2.4")]
 
 static class Program
 {
@@ -583,18 +583,57 @@ static class Screens
         return int.TryParse(Regex.Match(s.DeviceName, @"[0-9]+\z").Value, out n) ? n : int.MaxValue;
     }
 
-    /// Platz des gewaehlten Bildschirms in der Liste. -1: alle, oder er ist gerade nicht angeschlossen
-    public static int Chosen(List<Screen> all)
+    static List<string> Split(string stored)
     {
-        return all.FindIndex(s => s.DeviceName == Config.Current.screen);
+        return new List<string>(stored.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
     }
 
-    /// Fehlt der gewaehlte Bildschirm, dann alle, damit keine Rueckfrage von Claude untergeht
+    static List<string> Names(List<Screen> all) { return all.ConvertAll(s => s.DeviceName); }
+
+    /// Die gewaehlten unter den angeschlossenen Bildschirmen.
+    /// Ist keiner davon da, dann alle, damit keine Rueckfrage von Claude untergeht
+    static List<string> Chosen(string stored, List<string> connected)
+    {
+        List<string> names = Split(stored), on = connected.FindAll(names.Contains);
+        return on.Count == 0 ? new List<string>(connected) : on;
+    }
+
+    /// Setzt oder entfernt einen Haken und liefert die neue Auswahl fuer die Einstellungen.
+    /// device leer: alle. Der letzte Haken bleibt, nicht angeschlossene Bildschirme bleiben gemerkt
+    static string Toggle(string stored, List<string> connected, string device)
+    {
+        if (device == "") return "";
+        List<string> on = Chosen(stored, connected);
+        if (!connected.Contains(device) || (on.Count == 1 && on[0] == device)) return stored;
+        if (!on.Remove(device)) on.Add(device);
+        if (on.Count == connected.Count) return "";
+        List<string> result = Split(stored).FindAll(n => !connected.Contains(n));
+        result.AddRange(connected.FindAll(on.Contains));
+        return string.Join(",", result.ToArray());
+    }
+
+    public static void Toggle(string device)
+    {
+        Config.Current.screen = Toggle(Config.Current.screen, Names(All()), device);
+    }
+
+    /// Diese Bildschirme zeigen den Rand
     public static List<Screen> Active()
     {
         List<Screen> all = All();
-        int i = Chosen(all);
-        return i < 0 ? all : new List<Screen> { all[i] };
+        List<string> on = Chosen(Config.Current.screen, Names(all));
+        return all.FindAll(s => on.Contains(s.DeviceName));
+    }
+
+    /// Text auf dem Knopf: alle, "Bildschirm 2" oder "1, 3"
+    public static string Text()
+    {
+        List<Screen> all = All();
+        List<string> on = Chosen(Config.Current.screen, Names(all)), numbers = new List<string>();
+        if (on.Count == all.Count) return L.T("allScreens");
+        for (int i = 0; i < all.Count; i++)
+            if (on.Contains(all[i].DeviceName)) numbers.Add((i + 1).ToString());
+        return numbers.Count == 1 ? L.T("screenNo", numbers[0]) : string.Join(", ", numbers.ToArray());
     }
 }
 
@@ -1413,7 +1452,7 @@ class Config
     public string language = "auto"; // auto oder ein Kuerzel aus L.Codes
     public int mods = Hotkey.Alt;
     public int key = (int)Keys.C;
-    public string screen = ""; // Geraetename des Bildschirms mit dem Rand, leer: alle
+    public string screen = ""; // Geraetenamen der Bildschirme mit dem Rand, mit Komma getrennt, leer: alle
     public string cloud = "";   // geheimer Kanal, bleibt beim Ausschalten erhalten
     public string cloudHost = ""; // Firebase-Datenbank des Nutzers
     public bool cloudOn;
@@ -1794,8 +1833,7 @@ class MenuForm : ClaudeForm
         hotkeyLabel.Text = L.T("hotkey");
         keys.Text = recording ? L.T("press") : Hotkey.Name(Config.Current.mods, Config.Current.key);
         screenLabel.Text = L.T("screen");
-        int chosen = Screens.Chosen(Screens.All());
-        screen.Text = chosen < 0 ? L.T("allScreens") : L.T("screenNo", (chosen + 1).ToString());
+        screen.Text = Screens.Text();
         preview.Text = L.T("preview");
         cloudLabel.Text = L.T("cloud");
         cloudButton.Text = L.T(Config.Current.cloudOn ? "on" : "off");
@@ -1855,29 +1893,43 @@ class MenuForm : ClaudeForm
         if (code == Config.Current.language) item.Font = new Font(Font, FontStyle.Bold);
     }
 
+    /// Liste mit Haken. Sie bleibt beim Anklicken offen, damit man mehrere waehlen kann
     void ChooseScreen()
     {
         if (recording) StopRecording();
-        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Font, Renderer = new MenuRenderer() };
+        var menu = new ContextMenuStrip { ShowImageMargin = false, ShowCheckMargin = true, Font = Font, Renderer = new MenuRenderer() };
         List<Screen> all = Screens.All();
-        int chosen = Screens.Chosen(all);
-        AddScreen(menu, "", L.T("allScreens"), chosen < 0);
+        AddScreen(menu, "", L.T("allScreens"));
         for (int i = 0; i < all.Count; i++)
             AddScreen(menu, all[i].DeviceName, L.T("screenNo", (i + 1).ToString())
-                + " (" + all[i].Bounds.Width + " × " + all[i].Bounds.Height + ")", i == chosen);
+                + " (" + all[i].Bounds.Width + " × " + all[i].Bounds.Height + ")");
+        MarkScreens(menu);
+        menu.Closing += delegate(object s, ToolStripDropDownClosingEventArgs e)
+        {
+            if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked) e.Cancel = true;
+        };
         menu.Closed += delegate { BeginInvoke(new Action(menu.Dispose)); };
         menu.Show(screen, 0, screen.Height);
     }
 
-    void AddScreen(ContextMenuStrip menu, string device, string name, bool bold)
+    void AddScreen(ContextMenuStrip menu, string device, string name)
     {
         ToolStripMenuItem item = AddItem(menu, name, delegate
         {
-            Config.Current.screen = device;
+            Screens.Toggle(device);
             Save();
+            MarkScreens(menu);
         });
-        item.Width = Box(0, 0, 240, 0).Width; // Platz fuer die Aufloesung
-        if (bold) item.Font = new Font(Font, FontStyle.Bold);
+        item.Tag = device;
+        item.Width = Box(0, 0, 270, 0).Width; // Platz fuer Haken und Aufloesung
+    }
+
+    static void MarkScreens(ContextMenuStrip menu)
+    {
+        List<string> on = Screens.Active().ConvertAll(s => s.DeviceName);
+        bool all = on.Count == Screens.All().Count;
+        foreach (ToolStripMenuItem item in menu.Items)
+            item.Checked = (string)item.Tag == "" ? all : on.Contains((string)item.Tag);
     }
 
     void ChooseCloud()
@@ -2042,6 +2094,18 @@ class MenuRenderer : ToolStripProfessionalRenderer
     {
         using (var brush = new SolidBrush(e.Item.Selected ? Theme.Clay : Theme.Back))
             e.Graphics.FillRectangle(brush, new Rectangle(1, 0, e.Item.Width - 2, e.Item.Height));
+    }
+
+    protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { } // kein grauer Streifen hinter den Haken
+
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+    {
+        float u = e.Item.Height / 32f, x = e.ImageRectangle.X + e.ImageRectangle.Width / 2f, y = e.Item.Height / 2f;
+        SmoothingMode old = e.Graphics.SmoothingMode;
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var pen = new Pen(e.Item.Selected ? Color.White : Theme.Clay, 2 * u))
+            e.Graphics.DrawLines(pen, new[] { new PointF(x - 5 * u, y), new PointF(x - 1.5f * u, y + 4 * u), new PointF(x + 5.5f * u, y - 4 * u) });
+        e.Graphics.SmoothingMode = old;
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
