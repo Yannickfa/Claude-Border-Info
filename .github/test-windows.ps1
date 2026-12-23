@@ -34,8 +34,6 @@ function HasWindow {
 }
 # Mit Alt+C wie ein Nutzer: Nur dann gibt Windows dem Menue sicher den Fokus, ohne den es sich absichtlich schliesst
 function OpenMenu {
-    # Das Terminal des GitHub-Rechners draengt sich sonst manchmal wieder nach vorn
-    (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
     [Mouse]::AltC(); Start-Sleep 2
     if (HasWindow) { return }
     $f = Get-Process -Id ([Mouse]::Foreground()) -ErrorAction SilentlyContinue
@@ -90,6 +88,12 @@ public static class Mouse {
     public static int Foreground() { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
     [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
     public static void AltC() { foreach (int k in new[] { 18, 67, -67, -18 }) keybd_event((byte)Math.Abs(k), 0, k < 0 ? 2u : 0u, UIntPtr.Zero); }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string n);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    public static bool Vis() { IntPtr h = FindWindow(null, "Border Info"); return h != IntPtr.Zero && IsWindowVisible(h); }
+    public static string Fg() { var s = new System.Text.StringBuilder(99); IntPtr h = GetForegroundWindow(); GetClassName(h, s, 99); return h == FindWindow(null, "Border Info") && h != IntPtr.Zero ? "MENUE" : s.ToString(); }
+    public static string Trace(int ms) { var w = System.Diagnostics.Stopwatch.StartNew(); string last = "", o = ""; while (w.ElapsedMilliseconds < ms) { string n = (Vis() ? "sichtbar" : "weg") + "/" + Fg(); if (n != last) { o += w.ElapsedMilliseconds + ":" + n + "  "; last = n; } System.Threading.Thread.Sleep(10); } return o; }
     public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
 }
 '@
@@ -108,6 +112,15 @@ Check ((Get-Content "$dir\state\test-1.json" -Raw) -match '"status":"work"') 'Ho
 [IO.File]::WriteAllText("$dir\settings.json", '{"language":"de","mods":1,"key":67}')
 Start-Process $exe; Start-Sleep 3
 Check (@(Get-Process ClaudeRand).Count -eq 1) 'Programm laeuft'
+foreach ($v in 'alt','start','alt','min+alt','min+start','klick+alt','alt') {
+    if ($v -match 'min') { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1 }
+    if ($v -match 'klick') { [Mouse]::Click(300, 200); Start-Sleep -Milliseconds 500 }
+    Write-Host "INFO == $v, vorn: $([Mouse]::Fg())"
+    if ($v -match 'alt') { [Mouse]::AltC() } else { Start-Process $exe }
+    Write-Host ("INFO " + [Mouse]::Trace(2500))
+    if ([Mouse]::Vis()) { [Mouse]::AltC(); Start-Sleep 1 }
+}
+throw 'nur Messung'
 OpenMenu
 Shot '1-menue'
 Click 'Einstellungen'; Shot '2-einstellungen'
