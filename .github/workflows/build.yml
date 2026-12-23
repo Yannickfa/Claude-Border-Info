@@ -1,4 +1,4 @@
-name: Windows-Build
+name: Build
 on:
   pull_request:
   # Von Hand gestartet: nach bestandener Pruefung zusaetzlich das Release anlegen

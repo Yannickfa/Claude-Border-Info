@@ -4,7 +4,7 @@
 
 Zeigt am Rand deiner Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig.
 
-Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt weiter `ClaudeRand.exe` und der Installationsordner `.claude-rand`.
+Es gibt Border Info für **Windows** und ab Version 1.3.0 für den **Mac**. Im Menü heißt das Programm kurz „Border Info“. Die Windows-Datei heißt weiter `ClaudeRand.exe` und der Ordner für die Daten auf beiden Systemen `.claude-rand`.
 
 | Farbe | Bedeutung |
 |---|---|
@@ -12,7 +12,7 @@ Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt we
 | Gelb | Claude braucht eine Bestätigung, Erlaubnis oder Antwort |
 | Grün | Aufgabe abgeschlossen |
 | Rot | Fehler (z. B. API-Fehler, Limit erreicht, Absturz) oder Abbruch, der nicht von dir kommt |
-| kein Rand | seit 45 Sekunden keine Aufgabe, von dir abgebrochen oder Claude-Fenster geschlossen |
+| kein Rand | seit 45 Sekunden keine Aufgabe, von dir abgebrochen oder Claude geschlossen (Windows: Fenster zu, Mac: App beendet) |
 
 Bei mehreren Sitzungen gilt: Gelb vor Rot vor Orange vor Grün.
 
@@ -21,6 +21,8 @@ Grün und Rot verschwinden, sobald 45 Sekunden lang keine Aufgabe läuft. Gelb b
 Schlägt nur ein einzelner Befehl fehl und Claude arbeitet weiter, bleibt der Rand orange.
 
 ## Installieren
+
+### Windows
 
 Voraussetzung: Windows 10 oder 11 und die Claude-Desktop-App.
 
@@ -31,19 +33,35 @@ Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROF
 
 Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweils mit `/quiet`.
 
+### Mac
+
+Voraussetzung: macOS 12 oder neuer (Apple Silicon oder Intel) und die Claude-Desktop-App.
+
+1. `ClaudeBorderInfo-mac.zip` auf der [Website](https://yannickfa.github.io/Claude-Border-Info/) oder unter **Releases** herunterladen und mit einem Doppelklick entpacken.
+2. **Claude Border Info** öffnen. macOS meldet, dass es die App nicht prüfen kann. Die Meldung mit **Fertig** schließen, nicht in den Papierkorb legen.
+3. **Systemeinstellungen > Datenschutz & Sicherheit** öffnen, nach unten scrollen und bei Claude Border Info **Dennoch öffnen** wählen. Das ist nur beim ersten Mal nötig.
+4. Die Frage nach der Installation bestätigen. Danach kannst du den Download löschen.
+
+macOS blockiert die App zuerst, weil sie nicht bei Apple angemeldet ist (das kostet 99 $ im Jahr). Gib sie nur frei, wenn du ihr vertraust. Du kannst sie auch [selbst bauen](#selbst-bauen).
+
+Das Setup legt die App in den Ordner `Programme` deines Benutzers und nimmt dieser Kopie die Download-Markierung, damit macOS nicht noch einmal fragt. Es trägt die Status-Hooks ein und startet die App künftig bei der Anmeldung (**Systemeinstellungen > Allgemein > Anmeldeobjekte**). Liegt die App schon in `/Applications`, bleibt sie dort. Ein Administrator-Passwort oder Freigaben wie Bildschirmaufnahme oder Bedienungshilfen braucht sie nicht.
+
+Ohne Fenster: `"Claude Border Info.app/Contents/MacOS/ClaudeBorderInfo" --install --quiet` bzw. `--uninstall --quiet`.
+
 ### Menü
 
-**Alt + C** öffnet unten rechts das Menü, noch einmal **Alt + C**, **Esc** oder ein Klick daneben schließt es. Dort kannst du:
+**Alt + C** (Mac: **⌃⌥C** oder das Symbol in der Menüleiste) öffnet unten rechts (Mac: oben rechts) das Menü, noch einmal dieselbe Kombination, **Esc** oder ein Klick daneben schließt es. Dort kannst du:
 
 - nach Updates suchen
 - über das GitHub-Logo dieses Repo öffnen
 - in den **Einstellungen** die Sprache und die Tastenkombination ändern, den Bildschirm wählen und [Cloud-Sitzungen](#cloud-sitzungen) einschalten
+- auf dem Mac die App beenden und in den Einstellungen entfernen
 
-Bei **Bildschirm** legst du fest, ob der Rand auf allen Bildschirmen oder nur auf einem erscheint. **Vorschau** zeigt ihn dort 3 Sekunden lang, auch wenn Claude gerade nicht läuft. Die Nummern können von denen in den Windows-Einstellungen abweichen. Ist der gewählte Bildschirm nicht angeschlossen, erscheint der Rand auf allen.
+Bei **Bildschirm** legst du fest, ob der Rand auf allen Bildschirmen oder nur auf einem erscheint. **Vorschau** zeigt ihn dort 3 Sekunden lang, auch wenn Claude gerade nicht läuft. Die Nummern können von denen in den Einstellungen des Systems abweichen. Ist der gewählte Bildschirm nicht angeschlossen, erscheint der Rand auf allen.
 
-Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache von Windows, bei anderen Sprachen Englisch. Das Setup ist nur auf Deutsch.
+Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache des Systems, bei anderen Sprachen Englisch. Das Setup für Windows ist nur auf Deutsch.
 
-Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet ein Doppelklick auf `%USERPROFILE%\.claude-rand\ClaudeRand.exe` das Menü.
+Die Tastenkombination gilt im ganzen System, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet unter Windows ein Doppelklick auf `%USERPROFILE%\.claude-rand\ClaudeRand.exe` das Menü, auf dem Mac das Symbol in der Menüleiste.
 
 ### Cloud-Sitzungen
 
@@ -76,7 +94,7 @@ Ab Version 1.1.0 zeigt der Rand auf Wunsch auch Claude-Code-Sitzungen, die in de
 
 **Einschalten**
 
-1. **Alt + C > Einstellungen** öffnen, die Adresse bei **Link der Firebase-Datenbank** einfügen und auf **Speichern** klicken. Sie wird nur auf deinem PC gespeichert.
+1. Im Menü die **Einstellungen** öffnen, die Adresse bei **Link der Firebase-Datenbank** einfügen und auf **Speichern** klicken. Sie wird nur auf deinem Computer gespeichert.
 2. **Cloud-Sitzungen > Einschalten** wählen. Danach liegt das Setup-Skript in der Zwischenablage und darunter steht die Adresse, die du gleich brauchst.
 3. In der Claude-App die Einstellungen der Cloud-Umgebung öffnen und das Skript bei **Setup script** einfügen. Steht dort schon eines, die Zeile darunter ergänzen.
 4. Dort unter **Network access** bei **Allowed domains** die Adresse der Datenbank ohne `https://` ergänzen.
@@ -86,7 +104,7 @@ Das gilt für alle Repos, die diese Cloud-Umgebung benutzen. Bei mehreren Umgebu
 
 Cloud-Sitzungen erreichen deinen PC nicht direkt, deshalb läuft ihr Status über deine eigene Datenbank bei Google: nur „arbeitet“, „wartet“, „fertig“ oder „Fehler“, die Uhrzeit und eine gehashte Sitzungskennung, keine Chat-Inhalte. Der Kanalname im Setup-Skript ist geheim: Wer ihn und die Adresse kennt, kann den Status mitlesen oder fälschen. Veröffentliche ihn nicht.
 
-**Weiterer Windows-PC:** Am ersten PC **Cloud-Sitzungen > Link für anderen PC** wählen. Am zweiten PC Border Info (ab 1.1.2) installieren, diesen Link bei **Link der Firebase-Datenbank** einfügen und speichern. Das genügt, die Cloud-Sitzungen schalten sich dabei selbst ein. Der Link enthält den geheimen Kanalnamen, deshalb reicht der normale Link aus Firebase dafür nicht.
+**Weiterer Computer, Windows oder Mac:** Am ersten **Cloud-Sitzungen > Link für anderen PC** (Mac: **Link für anderen Computer**) wählen. Am zweiten Border Info (Windows ab 1.1.2) installieren, diesen Link bei **Link der Firebase-Datenbank** einfügen und speichern. Das genügt, die Cloud-Sitzungen schalten sich dabei selbst ein. Der Link enthält den geheimen Kanalnamen, deshalb reicht der normale Link aus Firebase dafür nicht.
 
 Neue Datenbank: den Link ersetzen und speichern, danach das Setup-Skript mit **Cloud-Sitzungen > Skript kopieren** neu holen und die Schritte 3 bis 5 wiederholen. Ein leeres Feld entfernt den Link.
 
@@ -94,16 +112,18 @@ Ausschalten: am PC im selben Menü auf **Ausschalten**. Damit auch die Cloud nic
 
 ### Updates
 
-Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut Claude Border Info in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts ein Fenster mit der Versionsnummer, weiß oder schwarz passend zum hellen oder dunklen Modus von Windows:
+Etwa eine Minute nach dem Start und danach jede Stunde schaut Claude Border Info in den Releases dieses Repos nach einer neueren Version. Gibt es eine, erscheint unten rechts (Mac: oben rechts) ein Fenster mit der Versionsnummer, weiß oder schwarz passend zum hellen oder dunklen Modus des Systems:
 
-- **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und ersetzt damit direkt die installierte Datei. Klappt das nicht, bleibt die alte Version.
+- **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und ersetzt damit direkt das installierte Programm. Klappt das nicht, bleibt die alte Version.
 - **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
 
-Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
+Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update` (Mac: `ClaudeBorderInfo --update`). Von Hand aktualisieren: die neue Version herunterladen und starten, auf dem Mac vorher im Menü auf **Beenden**.
 
 Die Version 1.0.0 Beta 1 kann das noch nicht und muss einmal von Hand aktualisiert werden.
 
 ### Virenscanner
+
+Nur Windows. Für den Mac siehe [Installieren](#mac).
 
 Das Programm ist nicht signiert. Manche Virenscanner (z. B. Norton mit „IDP.Generic") halten eine unbekannte, unsignierte Datei allein wegen ihres Verhaltens an, auch wenn kein echter Schädling vorliegt. Wenn du Claude Border Info vertraust:
 
@@ -118,26 +138,36 @@ Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Cla
 
 ## Entfernen
 
-In den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `ClaudeRand.exe` noch einmal starten und **Nein** wählen.
+**Mac:** im Menü **Einstellungen > Entfernen**. Das löscht auch die Hooks, den Autostart und alle Einstellungen. Die App nur in den Papierkorb zu legen, lässt sie zurück.
+
+**Windows:** in den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `ClaudeRand.exe` noch einmal starten und **Nein** wählen.
 
 ## Selbst bauen
 
-Es wird nichts heruntergeladen, der nötige C#-Compiler ist in Windows enthalten.
+**Windows:** Es wird nichts heruntergeladen, der nötige C#-Compiler ist in Windows enthalten.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
+**Mac:** Es genügen die kostenlosen Xcode-Befehlszeilenwerkzeuge (`xcode-select --install`).
+
+```bash
+./mac/build.sh
+```
+
 Das Ergebnis liegt im Ordner `dist`.
+
+Windows (`ClaudeRand.cs`) und Mac (`mac/BorderInfo.swift`) sind zwei eigenständige Programme mit gleichem Verhalten. Änderungen daran gehören in beide Dateien.
 
 Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `Yellow`, `Red`, `Green`, `Thickness` (volle Farbe) und `Fade` (Verlauf nach innen). `HideAfter` legt fest, nach wie vielen Sekunden ohne Aufgabe der Rand verschwindet.
 
 ### Neue Version veröffentlichen
 
-1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.1.1`, und bauen.
-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
+1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.1.1`, und bauen. Sie gilt auch für den Mac.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `ClaudeRand.exe` und `ClaudeBorderInfo-mac.zip` unter genau diesen Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
 
-Oder auf GitHub unter **Actions > Windows-Build > Run workflow** den Text für das Release eingeben: Dann baut und prüft GitHub die Version aus `main` und legt das Release selbst an.
+Oder auf GitHub unter **Actions > Build > Run workflow** den Text für das Release eingeben: Dann baut und prüft GitHub die Version aus `main` und legt das Release selbst an.
 
 Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 
@@ -150,8 +180,8 @@ Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas we
 
 ## Wo was liegt
 
-- Programm und Statusdateien: `%USERPROFILE%\.claude-rand` (die Statusdateien enthalten keine Chat-Inhalte)
-- Einstellungen: `%USERPROFILE%\.claude-rand\settings.json`
-- Hooks: `%USERPROFILE%\.claude\settings.json` (vor jeder Änderung wird daneben eine `.bak`-Kopie angelegt)
+- Programm und Statusdateien: `%USERPROFILE%\.claude-rand`, auf dem Mac `~/Applications/Claude Border Info.app` und `~/.claude-rand` (die Statusdateien enthalten keine Chat-Inhalte)
+- Einstellungen: dort in `settings.json`
+- Hooks: `%USERPROFILE%\.claude\settings.json`, auf dem Mac `~/.claude/settings.json` (vor jeder Änderung wird daneben eine `.bak`-Kopie angelegt)
 - In der Cloud: `~/.claude/border-info` und Hooks in `~/.claude/settings.json` des Containers
-- Autostart: Verknüpfung `ClaudeRand` im Windows-Autostart-Ordner
+- Autostart: Verknüpfung `ClaudeRand` im Windows-Autostart-Ordner; auf dem Mac `~/Library/LaunchAgents/io.github.yannickfa.claude-border-info.plist`
