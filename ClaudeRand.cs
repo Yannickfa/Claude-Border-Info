@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.2.4")]
+[assembly: AssemblyInformationalVersion("1.2.5")]
 
 static class Program
 {
@@ -1527,7 +1527,7 @@ static class L
         { "turnOn", new[] { "Einschalten", "Turn on", "Activer", "Attiva", "Activar" } },
         { "turnOff", new[] { "Ausschalten", "Turn off", "Désactiver", "Disattiva", "Desactivar" } },
         { "copySetup", new[] { "Skript kopieren", "Copy script", "Copier le script", "Copia script", "Copiar script" } },
-        { "setupCopied", new[] { "Setup-Skript kopiert. In der Cloud-Umgebung einfügen und dort diese Adresse erlauben:\n{0}", "Setup script copied. Paste it into the cloud environment and allow this address there:\n{0}", "Script copié. Collez-le dans l'environnement cloud et autorisez-y cette adresse :\n{0}", "Script copiato. Incollalo nell'ambiente cloud e consenti lì questo indirizzo:\n{0}", "Script copiado. Pégalo en el entorno en la nube y permite allí esta dirección:\n{0}" } },
+        { "setupCopied", new[] { "Skript kopiert. In der Cloud-Umgebung ganz unten einfügen und diese Adresse erlauben:\n{0}", "Script copied. Paste it at the very end in the cloud environment and allow this address:\n{0}", "Script copié. Collez-le tout en bas dans l'environnement cloud et autorisez cette adresse :\n{0}", "Script copiato. Incollalo in fondo nell'ambiente cloud e consenti questo indirizzo:\n{0}", "Script copiado. Pégalo al final en el entorno en la nube y permite esta dirección:\n{0}" } },
         { "needDatabase", new[] { "Füge zuerst unten den Link deiner Firebase-Datenbank ein. Anleitung: GitHub-Logo.", "First paste the link of your Firebase database below. Guide: GitHub logo.", "Collez d'abord ci-dessous le lien de votre base Firebase. Guide : logo GitHub.", "Incolla prima qui sotto il link del tuo database Firebase. Guida: logo GitHub.", "Pega primero abajo el enlace de tu base de datos Firebase. Guía: logo de GitHub." } },
         { "link", new[] { "Link der Firebase-Datenbank", "Firebase database link", "Lien de la base Firebase", "Link del database Firebase", "Enlace de la base de datos Firebase" } },
         { "save", new[] { "Speichern", "Save", "Enregistrer", "Salva", "Guardar" } },
