@@ -25,6 +25,30 @@ function Dump {
         }
     }
 }
+function HasWindow {
+    foreach ($p in Get-Process ClaudeRand -ErrorAction SilentlyContinue) {
+        $pc = New-Object System.Windows.Automation.PropertyCondition $auto::ProcessIdProperty, $p.Id
+        foreach ($w in $auto::RootElement.FindAll($scope::Children, $pc)) { if ($w.Current.Name -eq 'Border Info') { return $true } }
+    }
+    return $false
+}
+# Mit Alt+C wie ein Nutzer: Nur dann gibt Windows dem Menue sicher den Fokus, ohne den es sich absichtlich schliesst
+function Starts {
+    Get-Event -SourceIdentifier start -ErrorAction SilentlyContinue | ForEach-Object {
+        $e = $_.SourceEventArgs.NewEvent
+        if ($e.ProcessName -match 'ClaudeRand|explorer') { Write-Host ("INFO {0:HH:mm:ss.f} {1} {2}, gestartet von {3}" -f $_.TimeGenerated, $e.ProcessName, $e.ProcessID, $e.ParentProcessID) }
+    }
+}
+function OpenMenu {
+    # Ist es schon offen, wuerde Alt+C es schliessen
+    if ([Mouse]::Vis()) { Write-Host 'INFO Menue war schon offen'; Starts; [Mouse]::AltC(); Start-Sleep 1 }
+    [Mouse]::AltC(); Start-Sleep 2
+    if (HasWindow) { return }
+    $f = Get-Process -Id ([Mouse]::Foreground()) -ErrorAction SilentlyContinue
+    Write-Host "INFO im Vordergrund: $($f.ProcessName) '$($f.MainWindowTitle)'"
+    Shot 'fehler'
+    throw 'Menue oeffnet sich nicht'
+}
 function Click($name) {
     $c = New-Object System.Windows.Automation.PropertyCondition $auto::NameProperty, $name
     for ($n = 0; $n -lt 20; $n++) {
@@ -67,14 +91,29 @@ using System; using System.Runtime.InteropServices;
 public static class Mouse {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    public static int Foreground() { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
+    [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+    public static void AltC() { foreach (int k in new[] { 18, 67, -67, -18 }) keybd_event((byte)Math.Abs(k), 0, k < 0 ? 2u : 0u, UIntPtr.Zero); }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string c, string n);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+    public static bool Vis() { IntPtr h = FindWindow(null, "Border Info"); return h != IntPtr.Zero && IsWindowVisible(h); }
     public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
 }
 '@
 
+Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier start
+Write-Host "INFO dieses Skript: $PID"
 $p = Start-Process "$root\dist\ClaudeRand.exe" '/install', '/quiet' -Wait -PassThru
 Check ($p.ExitCode -eq 0) 'Installation'
 Check ((Get-FileHash $exe).Hash -eq (Get-FileHash "$root\dist\ClaudeRand.exe").Hash) 'Programm kopiert'
 Check ((Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw) -match 'ClaudeRand') 'Hooks eingetragen'
+
+# Der Rechner ist gerade erst hochgefahren: Sein Autostart startet auch die neue Verknuepfung (wirkt wie
+# ein zweiter Doppelklick), und andere Fenster draengen sich nach vorn. Abwarten, bis das vorbei ist
+Start-Sleep 20
 
 $in = "$env:TEMP\ereignis.json"
 [IO.File]::WriteAllText($in, '{"session_id":"test-1","hook_event_name":"UserPromptSubmit"}')
@@ -85,7 +124,7 @@ Check ((Get-Content "$dir\state\test-1.json" -Raw) -match '"status":"work"') 'Ho
 [IO.File]::WriteAllText("$dir\settings.json", '{"language":"de","mods":1,"key":67}')
 Start-Process $exe; Start-Sleep 3
 Check (@(Get-Process ClaudeRand).Count -eq 1) 'Programm laeuft'
-Start-Process $exe; Start-Sleep 2   # zweiter Start oeffnet das Menue
+OpenMenu
 Shot '1-menue'
 Click 'Einstellungen'; Shot '2-einstellungen'
 
@@ -108,7 +147,7 @@ EnterLink "https://$link/"; Start-Sleep 2; Click 'Speichern'; Shot '6-gespeicher
 Check ((Settings) -match [regex]::Escape("`"cloudHost`":`"$link`"")) 'Link lokal gespeichert, Getipptes bleibt stehen'
 
 Get-Process ClaudeRand | Stop-Process -Force
-Start-Process $exe; Start-Sleep 3; Start-Process $exe; Start-Sleep 2
+Start-Process $exe; Start-Sleep 3; OpenMenu
 Click 'Einstellungen'; Shot '7-nach-neustart'
 Click 'Aus'; ClickItem 0; Shot '8-eingeschaltet'
 Check ((Settings) -match '"cloudOn":true') 'Nach Neustart mit gespeichertem Link eingeschaltet'
@@ -121,7 +160,7 @@ $pcLink = [System.Windows.Forms.Clipboard]::GetText()
 Check ($pcLink -eq "https://$link/$channel") 'Link fuer anderen PC kopiert'
 Get-Process ClaudeRand | Stop-Process -Force
 [IO.File]::WriteAllText("$dir\settings.json", '{"language":"de","mods":1,"key":67}')
-Start-Process $exe; Start-Sleep 3; Start-Process $exe; Start-Sleep 2
+Start-Process $exe; Start-Sleep 3; OpenMenu
 Click 'Einstellungen'
 EnterLink $pcLink.Substring(0, $pcLink.Length - 3); Click 'Speichern'
 Check (!((Settings) -match 'cloudOn":true')) 'Unvollstaendiger Link wird abgelehnt'
