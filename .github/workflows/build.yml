@@ -7,6 +7,11 @@ on:
       notes:
         description: Text fuer das Release
         required: true
+      mac:
+        description: Mac-Rechner (macos-latest hat Apple Silicon und ist manchmal lange belegt)
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 permissions:
   contents: read
 jobs:
@@ -36,7 +41,7 @@ jobs:
           if-no-files-found: error
 
   mac:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
