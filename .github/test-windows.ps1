@@ -34,6 +34,8 @@ function HasWindow {
 }
 # Mit Alt+C wie ein Nutzer: Nur dann gibt Windows dem Menue sicher den Fokus, ohne den es sich absichtlich schliesst
 function OpenMenu {
+    # Das Terminal des GitHub-Rechners draengt sich sonst manchmal wieder nach vorn
+    (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
     [Mouse]::AltC(); Start-Sleep 2
     if (HasWindow) { return }
     $f = Get-Process -Id ([Mouse]::Foreground()) -ErrorAction SilentlyContinue
