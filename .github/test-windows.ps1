@@ -16,6 +16,15 @@ function Shot($name) {
     $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
     $i.Save("$shots\$name.png"); $g.Dispose(); $i.Dispose()
 }
+function Dump {
+    foreach ($p in Get-Process ClaudeRand -ErrorAction SilentlyContinue) {
+        $pc = New-Object System.Windows.Automation.PropertyCondition $auto::ProcessIdProperty, $p.Id
+        foreach ($e in $auto::RootElement.FindAll($scope::Descendants, $pc)) {
+            $c = $e.Current
+            Write-Host ("  {0} '{1}' {2} sichtbar={3}" -f $c.ControlType.ProgrammaticName, $c.Name, $c.BoundingRectangle, !$c.IsOffscreen)
+        }
+    }
+}
 function Click($name) {
     $c = New-Object System.Windows.Automation.PropertyCondition $auto::NameProperty, $name
     for ($n = 0; $n -lt 20; $n++) {
@@ -34,7 +43,7 @@ function Click($name) {
         }
         Start-Sleep -Milliseconds 250
     }
-    Shot 'fehler'; throw "Nicht gefunden: $name"
+    Shot 'fehler'; Dump; throw "Nicht gefunden: $name"
 }
 Add-Type @'
 using System; using System.Runtime.InteropServices;
@@ -61,10 +70,10 @@ Start-Process $exe; Start-Sleep 3
 Check (@(Get-Process ClaudeRand).Count -eq 1) 'Programm laeuft'
 Start-Process $exe; Start-Sleep 2   # zweiter Start oeffnet das Menue
 Shot '1-menue'
-Click 'Einstellungen'; Shot '2-einstellungen'
+Click 'Einstellungen'; Shot '2-einstellungen'; Dump
 
 [System.Windows.Forms.Clipboard]::SetText('hallo')
-Click 'Aus'; Shot '3-auswahl'; Click 'Einschalten'; Shot '4-ohne-datenbank'
+Click 'Aus'; Shot '3-auswahl'; Dump; Click 'Einschalten'; Shot '4-ohne-datenbank'
 Check (!((Get-Content "$dir\settings.json" -Raw) -match '"cloudOn":true')) 'Ohne Adresse bleibt die Cloud aus'
 
 [System.Windows.Forms.Clipboard]::SetText('https://beispiel-default-rtdb.europe-west1.firebasedatabase.app/')
