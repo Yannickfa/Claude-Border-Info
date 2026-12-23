@@ -1238,6 +1238,8 @@ enum Updater {
         let fm = FileManager.default, app = Setup.installedApp ?? Bundle.main.bundlePath
         let exe = Setup.exe(app), old = dir + "/old.app"
         var moved = false
+        // Bei --update laeuft der Rand noch als eigener Prozess. Nach dem Verschieben waere er hier nicht mehr zu finden
+        Processes.stop(exe)
         do {
             try fm.moveItem(atPath: app, toPath: old)
             moved = true
