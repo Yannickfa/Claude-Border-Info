@@ -74,14 +74,17 @@ Ab Version 1.1.0 zeigt der Rand auf Wunsch auch Claude-Code-Sitzungen, die in de
 
 **Einschalten**
 
-1. Mit der kopierten Adresse in der Zwischenablage: **Alt + C > Einstellungen > Cloud-Sitzungen > Einschalten**. Danach liegt das Setup-Skript in der Zwischenablage und darunter steht die Adresse, die du gleich brauchst.
-2. In der Claude-App die Einstellungen der Cloud-Umgebung öffnen und das Skript bei **Setup script** einfügen. Steht dort schon eines, die Zeile darunter ergänzen.
-3. Dort unter **Network access** bei **Allowed domains** die Adresse der Datenbank ohne `https://` ergänzen.
-4. Eine **neue** Cloud-Sitzung starten. Schon laufende Sitzungen melden sich nicht.
+1. **Alt + C > Einstellungen** öffnen, die Adresse bei **Link der Firebase-Datenbank** einfügen und auf **Speichern** klicken. Sie wird nur auf deinem PC gespeichert.
+2. **Cloud-Sitzungen > Einschalten** wählen. Danach liegt das Setup-Skript in der Zwischenablage und darunter steht die Adresse, die du gleich brauchst.
+3. In der Claude-App die Einstellungen der Cloud-Umgebung öffnen und das Skript bei **Setup script** einfügen. Steht dort schon eines, die Zeile darunter ergänzen.
+4. Dort unter **Network access** bei **Allowed domains** die Adresse der Datenbank ohne `https://` ergänzen.
+5. Eine **neue** Cloud-Sitzung starten. Schon laufende Sitzungen melden sich nicht.
 
 Das gilt für alle Repos, die diese Cloud-Umgebung benutzen. Bei mehreren Umgebungen das Skript in jede einfügen. Ob der PC mit der Datenbank verbunden ist, steht unten in den Einstellungen.
 
 Cloud-Sitzungen erreichen deinen PC nicht direkt, deshalb läuft ihr Status über deine eigene Datenbank bei Google: nur „arbeitet“, „wartet“, „fertig“ oder „Fehler“, die Uhrzeit und eine gehashte Sitzungskennung, keine Chat-Inhalte. Der Kanalname im Setup-Skript ist geheim: Wer ihn und die Adresse kennt, kann den Status mitlesen oder fälschen. Veröffentliche ihn nicht.
+
+Neue Datenbank: den Link ersetzen und speichern, danach das Setup-Skript mit **Cloud-Sitzungen > Skript kopieren** neu holen und die Schritte 3 bis 5 wiederholen. Ein leeres Feld entfernt den Link.
 
 Ausschalten: am PC im selben Menü auf **Ausschalten**. Damit auch die Cloud nichts mehr sendet, die Zeile aus dem Setup-Skript der Umgebung löschen.
 

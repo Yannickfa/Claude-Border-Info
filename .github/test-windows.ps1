@@ -89,16 +89,40 @@ Start-Process $exe; Start-Sleep 2   # zweiter Start oeffnet das Menue
 Shot '1-menue'
 Click 'Einstellungen'; Shot '2-einstellungen'
 
-[System.Windows.Forms.Clipboard]::SetText('hallo')
-Click 'Aus'; Shot '3-auswahl'; ClickItem 0; Shot '4-ohne-datenbank'
-Check (!((Get-Content "$dir\settings.json" -Raw) -match '"cloudOn":true')) 'Ohne Adresse bleibt die Cloud aus'
+function Settings { Get-Content "$dir\settings.json" -Raw }
+# Tippt in das Feld links neben "Speichern"; alles markieren ersetzt den alten Inhalt
+function EnterLink($text) {
+    Click 'Speichern'   # nur um die Lage zu kennen
+    [Mouse]::Click([int]($script:last.X - 60), [int]($script:last.Y + 16)); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('{HOME}+{END}{DEL}' + $text); Start-Sleep -Milliseconds 300
+}
+$link = 'beispiel-default-rtdb.europe-west1.firebasedatabase.app'
 
-[System.Windows.Forms.Clipboard]::SetText('https://beispiel-default-rtdb.europe-west1.firebasedatabase.app/')
-Click 'Aus'; ClickItem 0; Shot '5-eingeschaltet'; Dump
-Check ((Get-Content "$dir\settings.json" -Raw) -match '"cloudOn":true') 'Cloud eingeschaltet'
-Check ([System.Windows.Forms.Clipboard]::GetText() -match '^curl .*/v[0-9.]+/cloud/border-info\.py .* install beispiel-default-rtdb\.europe-west1\.firebasedatabase\.app border-info-[0-9a-f]{32} \|\| true') 'Setup-Skript kopiert'
-Click 'An'; ClickItem 1; Shot '6-ausgeschaltet'
-Check ((Get-Content "$dir\settings.json" -Raw) -match '"cloudOn":false') 'Cloud ausgeschaltet'
+[System.Windows.Forms.Clipboard]::SetText("https://$link/")
+Click 'Aus'; Shot '3-auswahl'; ClickItem 0; Shot '4-ohne-datenbank'
+Check (!((Settings) -match '"cloudOn":true')) 'Ohne Link bleibt die Cloud aus, auch mit Link in der Zwischenablage'
+
+EnterLink 'https://example.com'; Click 'Speichern'; Shot '5-falscher-link'
+Check (!((Settings) -match 'example')) 'Falscher Link wird nicht gespeichert'
+EnterLink "https://$link/"; Start-Sleep 2; Click 'Speichern'; Shot '6-gespeichert'; Dump
+Check ((Settings) -match [regex]::Escape("`"cloudHost`":`"$link`"")) 'Link lokal gespeichert, Getipptes bleibt stehen'
+
+Get-Process ClaudeRand | Stop-Process -Force
+Start-Process $exe; Start-Sleep 3; Start-Process $exe; Start-Sleep 2
+Click 'Einstellungen'; Shot '7-nach-neustart'
+Click 'Aus'; ClickItem 0; Shot '8-eingeschaltet'
+Check ((Settings) -match '"cloudOn":true') 'Nach Neustart mit gespeichertem Link eingeschaltet'
+Check ([System.Windows.Forms.Clipboard]::GetText() -match ('^curl .*/v[0-9.]+/cloud/border-info\.py .* install ' + [regex]::Escape($link) + ' border-info-[0-9a-f]{32} \|\| true')) 'Setup-Skript kopiert'
+
+EnterLink 'neu.firebaseio.com{ENTER}'; Shot '9-geaendert'
+Check ((Settings) -match '"cloudHost":"neu.firebaseio.com"') 'Enter speichert, auch ohne https'
+Click 'An'; ClickItem 1
+Check ((Settings) -match '"cloudOn":false') 'Cloud ausgeschaltet'
+Click 'Aus'; ClickItem 0
+Check ((Settings) -match '"cloudOn":true') 'Cloud wieder eingeschaltet'
+EnterLink '{ENTER}'
+Check ((Settings) -match '"cloudHost":""' -and (Settings) -match '"cloudOn":false') 'Leeres Feld entfernt den Link'
+Click 'Zurück'; Shot '10-menue'; Dump
 
 Get-Process ClaudeRand | Stop-Process -Force
 $p = Start-Process "$root\dist\ClaudeRand.exe" '/uninstall', '/quiet' -Wait -PassThru
