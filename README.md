@@ -130,6 +130,8 @@ Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `
 1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.1.1`, und bauen.
 2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
 
+Oder auf GitHub unter **Actions > Windows-Build > Run workflow** den Text für das Release eingeben: Dann baut und prüft GitHub die Version aus `main` und legt das Release selbst an.
+
 Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 
 ## Grenzen
