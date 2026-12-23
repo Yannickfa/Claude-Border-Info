@@ -14,11 +14,17 @@ os.makedirs(TMP)
 os.makedirs(SHOTS, exist_ok=True)
 
 
+failed = []
+
+
 def check(ok, what):
-    if not ok:
-        shot("fehler")
-        sys.exit("Fehlgeschlagen: " + what)
-    print("OK ", what, flush=True)
+    """Laeuft nach einem Fehler weiter, damit ein Durchgang alle Fehler zeigt"""
+    if ok:
+        print("OK ", what, flush=True)
+    else:
+        failed.append(what)
+        print("Fehlgeschlagen:", what, flush=True)
+        shot("fehler-%d" % len(failed))
 
 
 def run(*args, stdin=None):
@@ -357,6 +363,8 @@ def menu():
 
 def click(x, y):
     m = menu()
+    if not m:
+        return check(False, "Menue ist fuer den Klick offen")
     helper("click", m[1] + x, m[2] + y)
     time.sleep(0.7)
 
@@ -375,7 +383,7 @@ helper("key", 8, "ctrl", "alt")
 wait("Tastenkombination oeffnet das Menue", menu)
 click(284, 218)
 shot("3-einstellungen")
-check(menu()[4] == 416, "Einstellungen offen")
+check(menu() and menu()[4] == 416, "Einstellungen offen")
 click(300, 168)
 wait("Vorschau zeigt den Rand", lambda: border() == "orange", 3)
 shot("4-vorschau")
@@ -453,4 +461,4 @@ for lang in ["de", "fr"]:
     p.kill()
 shutil.rmtree(real + "/.claude-rand", ignore_errors=True)
 check(claude, "mit der echten Claude-App geprueft")
-print("Alles bestanden")
+sys.exit("Fehlgeschlagen insgesamt: " + ", ".join(failed) if failed else print("Alles bestanden"))
