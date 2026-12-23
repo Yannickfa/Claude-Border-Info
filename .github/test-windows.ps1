@@ -33,7 +33,15 @@ function HasWindow {
     return $false
 }
 # Mit Alt+C wie ein Nutzer: Nur dann gibt Windows dem Menue sicher den Fokus, ohne den es sich absichtlich schliesst
+function Starts {
+    Get-Event -SourceIdentifier start -ErrorAction SilentlyContinue | ForEach-Object {
+        $e = $_.SourceEventArgs.NewEvent
+        if ($e.ProcessName -match 'ClaudeRand|explorer') { Write-Host ("INFO {0:HH:mm:ss.f} {1} {2}, gestartet von {3}" -f $_.TimeGenerated, $e.ProcessName, $e.ProcessID, $e.ParentProcessID) }
+    }
+}
 function OpenMenu {
+    # Ist es schon offen, wuerde Alt+C es schliessen
+    if ([Mouse]::Vis()) { Write-Host 'INFO Menue war schon offen'; Starts; [Mouse]::AltC(); Start-Sleep 1 }
     [Mouse]::AltC(); Start-Sleep 2
     if (HasWindow) { return }
     $f = Get-Process -Id ([Mouse]::Foreground()) -ErrorAction SilentlyContinue
@@ -92,12 +100,12 @@ public static class Mouse {
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
     public static bool Vis() { IntPtr h = FindWindow(null, "Border Info"); return h != IntPtr.Zero && IsWindowVisible(h); }
-    public static string Fg() { var s = new System.Text.StringBuilder(99); IntPtr h = GetForegroundWindow(); GetClassName(h, s, 99); return h == FindWindow(null, "Border Info") && h != IntPtr.Zero ? "MENUE" : s.ToString(); }
-    public static string Trace(int ms) { var w = System.Diagnostics.Stopwatch.StartNew(); string last = "", o = ""; while (w.ElapsedMilliseconds < ms) { string n = (Vis() ? "sichtbar" : "weg") + "/" + Fg(); if (n != last) { o += w.ElapsedMilliseconds + ":" + n + "  "; last = n; } System.Threading.Thread.Sleep(10); } return o; }
     public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
 }
 '@
 
+Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier start
+Write-Host "INFO dieses Skript: $PID"
 $p = Start-Process "$root\dist\ClaudeRand.exe" '/install', '/quiet' -Wait -PassThru
 Check ($p.ExitCode -eq 0) 'Installation'
 Check ((Get-FileHash $exe).Hash -eq (Get-FileHash "$root\dist\ClaudeRand.exe").Hash) 'Programm kopiert'
@@ -112,15 +120,6 @@ Check ((Get-Content "$dir\state\test-1.json" -Raw) -match '"status":"work"') 'Ho
 [IO.File]::WriteAllText("$dir\settings.json", '{"language":"de","mods":1,"key":67}')
 Start-Process $exe; Start-Sleep 3
 Check (@(Get-Process ClaudeRand).Count -eq 1) 'Programm laeuft'
-foreach ($v in 'alt','start','alt','min+alt','min+start','klick+alt','alt') {
-    if ($v -match 'min') { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1 }
-    if ($v -match 'klick') { [Mouse]::Click(300, 200); Start-Sleep -Milliseconds 500 }
-    Write-Host "INFO == $v, vorn: $([Mouse]::Fg())"
-    if ($v -match 'alt') { [Mouse]::AltC() } else { Start-Process $exe }
-    Write-Host ("INFO " + [Mouse]::Trace(2500))
-    if ([Mouse]::Vis()) { [Mouse]::AltC(); Start-Sleep 1 }
-}
-throw 'nur Messung'
 OpenMenu
 Shot '1-menue'
 Click 'Einstellungen'; Shot '2-einstellungen'
