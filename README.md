@@ -37,11 +37,26 @@ Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweil
 
 - nach Updates suchen
 - über das GitHub-Logo dieses Repo öffnen
-- in den **Einstellungen** die Sprache und die Tastenkombination ändern
+- in den **Einstellungen** die Sprache und die Tastenkombination ändern und [Cloud-Sitzungen](#cloud-sitzungen) einschalten
 
 Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache von Windows, bei anderen Sprachen Englisch. Das Setup ist nur auf Deutsch.
 
 Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet ein Doppelklick auf `%USERPROFILE%\.claude-rand\ClaudeRand.exe` das Menü.
+
+### Cloud-Sitzungen
+
+Ab Version 1.1.0 zeigt der Rand auf Wunsch auch Claude-Code-Sitzungen, die in der Cloud laufen. Voreingestellt ist das aus. Einmal einrichten:
+
+1. **Alt + C > Einstellungen > Cloud-Sitzungen > Einschalten**. Das Setup-Skript liegt danach in der Zwischenablage.
+2. In der Claude-App die Einstellungen der Cloud-Umgebung öffnen und das Skript bei **Setup script** einfügen. Steht dort schon eines, die Zeile darunter ergänzen.
+3. Dort unter **Network access** bei **Allowed domains** `ntfy.sh` ergänzen.
+4. Eine **neue** Cloud-Sitzung starten. Schon laufende Sitzungen melden sich nicht.
+
+Das gilt für alle Repos, die diese Cloud-Umgebung benutzen. Bei mehreren Umgebungen das Skript in jede einfügen.
+
+Cloud-Sitzungen erreichen deinen PC nicht direkt. Sie senden ihren Status deshalb über [ntfy.sh](https://ntfy.sh), einen kostenlosen Dienst eines anderen Anbieters: nur „arbeitet“, „wartet“, „fertig“, „Fehler“ oder „Ende“ und eine gehashte Sitzungskennung, keine Chat-Inhalte. ntfy.sh sieht dabei auch die IP-Adresse deines PCs. Der Kanalname im Setup-Skript ist geheim: Wer ihn kennt, kann den Status mitlesen oder fälschen. Veröffentliche ihn nicht.
+
+Ausschalten: am PC im selben Menü auf **Ausschalten**. Damit auch die Cloud nichts mehr sendet, die Zeile aus dem Setup-Skript der Umgebung löschen.
 
 ### Updates
 
@@ -50,7 +65,7 @@ Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut Claude
 - **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und ersetzt damit direkt die installierte Datei. Klappt das nicht, bleibt die alte Version.
 - **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
 
-Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
+Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
 
 Die Version 1.0.0 Beta 1 kann das noch nicht und muss einmal von Hand aktualisiert werden.
 
@@ -85,8 +100,8 @@ Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `
 
 ### Neue Version veröffentlichen
 
-1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.5`, und bauen.
-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.5`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
+1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.1.1`, und bauen.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
 
 Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 
@@ -94,6 +109,7 @@ Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas we
 
 - Nur Claude-Code-Sitzungen melden ihren Status, normale Chats nicht.
 - Nach dem Klick auf „Erlauben" bleibt der Rand gelb, bis der erlaubte Befehl fertig ist.
+- Cloud-Sitzungen: ntfy.sh begrenzt die Zahl der Nachrichten, deshalb kann ein Wechsel fehlen. Meldet sich eine Sitzung 30 Minuten lang nicht, gilt sie nicht mehr als arbeitend.
 - Spiele im exklusiven Vollbild können den Rand überdecken.
 
 ## Wo was liegt
@@ -101,4 +117,5 @@ Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas we
 - Programm und Statusdateien: `%USERPROFILE%\.claude-rand` (die Statusdateien enthalten keine Chat-Inhalte)
 - Einstellungen: `%USERPROFILE%\.claude-rand\settings.json`
 - Hooks: `%USERPROFILE%\.claude\settings.json` (vor jeder Änderung wird daneben eine `.bak`-Kopie angelegt)
+- In der Cloud: `~/.claude/border-info` und Hooks in `~/.claude/settings.json` des Containers
 - Autostart: Verknüpfung `ClaudeRand` im Windows-Autostart-Ordner
