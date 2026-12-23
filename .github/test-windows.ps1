@@ -111,6 +111,10 @@ Check ($p.ExitCode -eq 0) 'Installation'
 Check ((Get-FileHash $exe).Hash -eq (Get-FileHash "$root\dist\ClaudeRand.exe").Hash) 'Programm kopiert'
 Check ((Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw) -match 'ClaudeRand') 'Hooks eingetragen'
 
+# Der Rechner ist gerade erst hochgefahren: Sein Autostart startet auch die neue Verknuepfung (wirkt wie
+# ein zweiter Doppelklick), und andere Fenster draengen sich nach vorn. Abwarten, bis das vorbei ist
+Start-Sleep 20
+
 $in = "$env:TEMP\ereignis.json"
 [IO.File]::WriteAllText($in, '{"session_id":"test-1","hook_event_name":"UserPromptSubmit"}')
 Get-Process ClaudeRand -ErrorAction SilentlyContinue | Stop-Process -Force
