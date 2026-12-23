@@ -21,7 +21,7 @@ index 20851db..bbea6cb 100644
    contents: read
  jobs:
 @@ -35,9 +40,35 @@ jobs:
-           path: dist/ClaudeRand.exe
+           path: dist/BorderInfo.exe
            if-no-files-found: error
  
 +  mac:
@@ -71,13 +71,13 @@ index 20851db..bbea6cb 100644
            v=$(sed -n 's/^\[assembly: AssemblyInformationalVersion("\([0-9A-Za-z.-]*\)").*/\1/p' ClaudeRand.cs)
            test -n "$v"
            pre=; case "$v" in *-*) pre=--prerelease ;; esac
--          printf '%s\n\nSHA-256 von `ClaudeRand.exe`:\n`%s`\n' "$NOTES" "$(sha256sum ClaudeRand.exe | cut -d' ' -f1)" > notes.md
--          gh release create "v$v" ClaudeRand.exe --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre
+-          printf '%s\n\nSHA-256 von `BorderInfo.exe`:\n`%s`\n' "$NOTES" "$(sha256sum BorderInfo.exe | cut -d' ' -f1)" > notes.md
+-          gh release create "v$v" BorderInfo.exe --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre
 +          printf '%s\n' "$NOTES" > notes.md
-+          for f in ClaudeRand.exe ClaudeBorderInfo-mac.zip; do
++          for f in BorderInfo.exe ClaudeBorderInfo-mac.zip; do
 +            printf '\nSHA-256 von `%s`:\n`%s`\n' "$f" "$(sha256sum "$f" | cut -d' ' -f1)" >> notes.md
 +          done
-+          gh release create "v$v" ClaudeRand.exe ClaudeBorderInfo-mac.zip --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre
++          gh release create "v$v" BorderInfo.exe ClaudeBorderInfo-mac.zip --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre
 diff --git a/README.md b/README.md
 index ed9e0fc..aa09574 100644
 --- a/README.md
@@ -86,8 +86,8 @@ index ed9e0fc..aa09574 100644
  
  Zeigt am Rand deiner Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig.
  
--Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt weiter `ClaudeRand.exe` und der Installationsordner `.claude-rand`.
-+Es gibt Border Info für **Windows** und ab Version 1.3.0 für den **Mac**. Im Menü heißt das Programm kurz „Border Info“. Die Windows-Datei heißt weiter `ClaudeRand.exe` und der Ordner für die Daten auf beiden Systemen `.claude-rand`.
+-Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt weiter `BorderInfo.exe` und der Installationsordner `.claude-rand`.
++Es gibt Border Info für **Windows** und ab Version 1.3.0 für den **Mac**. Im Menü heißt das Programm kurz „Border Info“. Die Windows-Datei heißt weiter `BorderInfo.exe` und der Ordner für die Daten auf beiden Systemen `.claude-rand`.
  
  | Farbe | Bedeutung |
  |---|---|
@@ -108,10 +108,10 @@ index ed9e0fc..aa09574 100644
 +
  Voraussetzung: Windows 10 oder 11 und die Claude-Desktop-App.
  
- 1. `ClaudeRand.exe` auf der [Website](https://yannickfa.github.io/Claude-Border-Info/) oder unter **Releases** herunterladen.
+ 1. `BorderInfo.exe` auf der [Website](https://yannickfa.github.io/Claude-Border-Info/) oder unter **Releases** herunterladen.
 @@ -31,19 +33,35 @@ Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROF
  
- Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweils mit `/quiet`.
+ Ohne Fenster: `BorderInfo.exe /install` bzw. `BorderInfo.exe /uninstall`, jeweils mit `/quiet`.
  
 +### Mac
 +
@@ -144,8 +144,8 @@ index ed9e0fc..aa09574 100644
 -Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache von Windows, bei anderen Sprachen Englisch. Das Setup ist nur auf Deutsch.
 +Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache des Systems, bei anderen Sprachen Englisch. Das Setup für Windows ist nur auf Deutsch.
  
--Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet ein Doppelklick auf `%USERPROFILE%\.claude-rand\ClaudeRand.exe` das Menü.
-+Die Tastenkombination gilt im ganzen System, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet unter Windows ein Doppelklick auf `%USERPROFILE%\.claude-rand\ClaudeRand.exe` das Menü, auf dem Mac das Symbol in der Menüleiste.
+-Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet ein Doppelklick auf `%USERPROFILE%\.claude-rand\BorderInfo.exe` das Menü.
++Die Tastenkombination gilt im ganzen System, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet unter Windows ein Doppelklick auf `%USERPROFILE%\.claude-rand\BorderInfo.exe` das Menü, auf dem Mac das Symbol in der Menüleiste.
  
  ### Cloud-Sitzungen
  
@@ -178,8 +178,8 @@ index ed9e0fc..aa09574 100644
 +- **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und ersetzt damit direkt das installierte Programm. Klappt das nicht, bleibt die alte Version.
  - **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
  
--Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
-+Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update` (Mac: `ClaudeBorderInfo --update`). Von Hand aktualisieren: die neue Version herunterladen und starten, auf dem Mac vorher im Menü auf **Beenden**.
+-Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `BorderInfo.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
++Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `BorderInfo.exe /update` (Mac: `ClaudeBorderInfo --update`). Von Hand aktualisieren: die neue Version herunterladen und starten, auf dem Mac vorher im Menü auf **Beenden**.
  
  Die Version 1.0.0 Beta 1 kann das noch nicht und muss einmal von Hand aktualisiert werden.
  
@@ -194,10 +194,10 @@ index ed9e0fc..aa09574 100644
  
  ## Entfernen
  
--In den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `ClaudeRand.exe` noch einmal starten und **Nein** wählen.
+-In den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `BorderInfo.exe` noch einmal starten und **Nein** wählen.
 +**Mac:** im Menü **Einstellungen > Entfernen**. Das löscht auch die Hooks, den Autostart und alle Einstellungen. Die App nur in den Papierkorb zu legen, lässt sie zurück.
 +
-+**Windows:** in den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `ClaudeRand.exe` noch einmal starten und **Nein** wählen.
++**Windows:** in den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `BorderInfo.exe` noch einmal starten und **Nein** wählen.
  
  ## Selbst bauen
  
@@ -223,9 +223,9 @@ index ed9e0fc..aa09574 100644
  ### Neue Version veröffentlichen
  
 -1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.1.1`, und bauen.
--2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
+-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `dist\BorderInfo.exe` unter genau diesem Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
 +1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.1.1`, und bauen. Sie gilt auch für den Mac.
-+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `ClaudeRand.exe` und `ClaudeBorderInfo-mac.zip` unter genau diesen Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
++2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `BorderInfo.exe` und `ClaudeBorderInfo-mac.zip` unter genau diesen Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
  
 -Oder auf GitHub unter **Actions > Windows-Build > Run workflow** den Text für das Release eingeben: Dann baut und prüft GitHub die Version aus `main` und legt das Release selbst an.
 +Oder auf GitHub unter **Actions > Build > Run workflow** den Text für das Release eingeben: Dann baut und prüft GitHub die Version aus `main` und legt das Release selbst an.
@@ -276,7 +276,7 @@ index b1eca75..a6e3212 100644
    <a class="brand" href="#top"><svg class="mark" viewBox="0 0 32 26" aria-hidden="true"><rect x="2" y="2" width="28" height="22" rx="5"/></svg><span>Border Info</span></a>
    <nav aria-label="Navigation"><a href="#features"><span lang="de">Funktionen</span><span lang="en">Features</span></a><a href="#menu"><span lang="de">Menü</span><span lang="en">Menu</span></a><a href="#install"><span lang="de">Installieren</span><span lang="en">Install</span></a><a href="#faq"><span lang="de">Fragen</span><span lang="en">FAQ</span></a><a href="#source"><span lang="de">Quellcode</span><span lang="en">Source</span></a></nav>
    <div class="lang" role="group" aria-label="Sprache / Language" hidden><button type="button" data-set="de" aria-label="Deutsch">DE</button><button type="button" data-set="en" aria-label="English">EN</button></div>
--  <a class="btn ink sm" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeRand.exe">Download</a>
+-  <a class="btn ink sm" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/BorderInfo.exe">Download</a>
 +  <a class="btn ink sm" href="#install">Download</a>
  </div></header>
  
@@ -285,9 +285,9 @@ index b1eca75..a6e3212 100644
    <a class="news" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest"><span><span lang="de">Neu</span><span lang="en">New</span></span>Version <span class="js-v plain">1.0.4</span> →</a>
    <h1><span class="lockup"><svg class="mark" viewBox="0 0 32 26" aria-hidden="true"><rect x="2" y="2" width="28" height="22" rx="5"/></svg>Claude Border Info</span><span class="claim"><span lang="de">Sieh, was Claude macht.</span><span lang="en">See what Claude is doing.</span></span></h1>
    <p class="sub"><span lang="de">Ein farbiger Rand um deine Bildschirme zeigt, ob Claude Code arbeitet, fertig ist oder dich braucht.</span><span lang="en">A coloured border around your screens shows whether Claude Code is working, finished or needs you.</span></p>
--  <div class="ctas"><a class="btn ink " href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeRand.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft" href="https://github.com/Yannickfa/Claude-Border-Info"><span lang="de">Quellcode auf GitHub</span><span lang="en">Source on GitHub</span></a></div>
+-  <div class="ctas"><a class="btn ink " href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/BorderInfo.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft" href="https://github.com/Yannickfa/Claude-Border-Info"><span lang="de">Quellcode auf GitHub</span><span lang="en">Source on GitHub</span></a></div>
 -  <p class="fine"><span lang="de">Kostenlos · 64 KB · Windows 10 und 11</span><span lang="en">Free · 64 KB · Windows 10 and 11</span></p>
-+  <div class="ctas"><a class="btn ink dl-win" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeRand.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft dl-mac" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeBorderInfo-mac.zip"><span lang="de">Für Mac herunterladen</span><span lang="en">Download for Mac</span></a><a class="btn soft" href="https://github.com/Yannickfa/Claude-Border-Info"><span lang="de">Quellcode auf GitHub</span><span lang="en">Source on GitHub</span></a></div>
++  <div class="ctas"><a class="btn ink dl-win" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/BorderInfo.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft dl-mac" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeBorderInfo-mac.zip"><span lang="de">Für Mac herunterladen</span><span lang="en">Download for Mac</span></a><a class="btn soft" href="https://github.com/Yannickfa/Claude-Border-Info"><span lang="de">Quellcode auf GitHub</span><span lang="en">Source on GitHub</span></a></div>
 +  <p class="fine"><span lang="de">Kostenlos · Windows 10 und 11 · macOS 12 oder neuer</span><span lang="en">Free · Windows 10 and 11 · macOS 12 or later</span></p>
    <fieldset class="seg"><legend class="vh"><span lang="de">Zustand zeigen</span><span lang="en">Show state</span></legend><label><input type="radio" name="state" value="work" checked><span><i class="dot" data-state="work"></i><span lang="de">Orange</span><span lang="en">Orange</span></span></label><label><input type="radio" name="state" value="ask"><span><i class="dot" data-state="ask"></i><span lang="de">Gelb</span><span lang="en">Yellow</span></span></label><label><input type="radio" name="state" value="done"><span><i class="dot" data-state="done"></i><span lang="de">Grün</span><span lang="en">Green</span></span></label><label><input type="radio" name="state" value="error"><span><i class="dot" data-state="error"></i><span lang="de">Rot</span><span lang="en">Red</span></span></label><label><input type="radio" name="state" value="idle"><span><i class="dot" data-state="idle"></i><span lang="de">Kein Rand</span><span lang="en">No border</span></span></label></fieldset>
    <div class="stage panel"><svg class="art dawn" aria-hidden="true"><use href="#hills"/></svg>
@@ -311,7 +311,7 @@ index b1eca75..a6e3212 100644
 +  <p class="lead"><span lang="de">Ein Download, ohne Administratorrechte.</span><span lang="en">One download, no administrator rights.</span></p>
 +  <h3 class="os">Windows</h3>
    <ol class="steps">
-     <li><b><span lang="de">Herunterladen</span><span lang="en">Download</span></b><span><span lang="de">Lade <code>ClaudeRand.exe</code> herunter.</span><span lang="en">Get <code>ClaudeRand.exe</code>.</span></span></li>
+     <li><b><span lang="de">Herunterladen</span><span lang="en">Download</span></b><span><span lang="de">Lade <code>BorderInfo.exe</code> herunter.</span><span lang="en">Get <code>BorderInfo.exe</code>.</span></span></li>
      <li><b><span lang="de">Doppelklicken</span><span lang="en">Double-click</span></b><span><span lang="de">Bestätige die Frage nach der Installation mit OK.</span><span lang="en">Confirm the installation prompt with OK. The setup is in German only.</span></span></li>
      <li><b><span lang="de">Claude Code benutzen</span><span lang="en">Use Claude Code</span></b><span><span lang="de">Der Rand erscheint von selbst und startet künftig mit Windows.</span><span lang="en">The border appears by itself and starts with Windows from now on.</span></span></li>
    </ol>
@@ -335,8 +335,8 @@ index b1eca75..a6e3212 100644
  <section class="sec end">
    <div class="panel"><svg class="art night" aria-hidden="true"><use href="#peaks"/></svg><div class="scr" data-state="done"><div class="win"><p><span lang="de">Fertig</span><span lang="en">Done</span></p><i></i><i></i><i style="width:62%"></i></div></div></div>
    <h2><span lang="de">Probier es bei der nächsten Aufgabe aus.</span><span lang="en">Try it on your next task.</span></h2>
--  <div class="ctas"><a class="btn ink " href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeRand.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a></div>
-+  <div class="ctas"><a class="btn ink dl-win" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeRand.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft dl-mac" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeBorderInfo-mac.zip"><span lang="de">Für Mac herunterladen</span><span lang="en">Download for Mac</span></a></div>
+-  <div class="ctas"><a class="btn ink " href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/BorderInfo.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a></div>
++  <div class="ctas"><a class="btn ink dl-win" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/BorderInfo.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft dl-mac" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeBorderInfo-mac.zip"><span lang="de">Für Mac herunterladen</span><span lang="en">Download for Mac</span></a></div>
  </section>
  </main>
  

@@ -254,7 +254,7 @@ def update():
     return r
 
 
-releases[:] = [release("1.3.8", new), release("2.0.0-beta.1", new, pre=True), release("1.12.0", b"x", name="ClaudeRand.exe")]
+releases[:] = [release("1.3.8", new), release("2.0.0-beta.1", new, pre=True), release("1.12.0", b"x", name="BorderInfo.exe")]
 code, out, _ = update()
 check(code == 0 and current() == "1.3.9", "aeltere, Beta- und reine Windows-Versionen werden nicht angeboten")
 releases[:] = [release("1.10.0", new, digest="0" * 64)]

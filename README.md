@@ -4,7 +4,7 @@
 
 Zeigt am Rand deiner Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig.
 
-Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt weiter `ClaudeRand.exe` und der Installationsordner `.claude-rand`.
+Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt `BorderInfo.exe` (bis Version 1.2.2 `ClaudeRand.exe`), der Installationsordner `.claude-rand`.
 
 | Farbe | Bedeutung |
 |---|---|
@@ -24,12 +24,12 @@ Schlägt nur ein einzelner Befehl fehl und Claude arbeitet weiter, bleibt der Ra
 
 Voraussetzung: Windows 10 oder 11 und die Claude-Desktop-App.
 
-1. `ClaudeRand.exe` auf der [Website](https://yannickfa.github.io/Claude-Border-Info/) oder unter **Releases** herunterladen.
+1. `BorderInfo.exe` auf der [Website](https://yannickfa.github.io/Claude-Border-Info/) oder unter **Releases** herunterladen.
 2. Doppelklick. Das Programm fragt, ob es installiert werden soll, und wählt **OK**.
 
 Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROFILE%\.claude-rand`, trägt die Status-Hooks ein und startet künftig mit Windows (Eintrag im Task-Manager unter **Autostart**). Administratorrechte sind nicht nötig.
 
-Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweils mit `/quiet`.
+Ohne Fenster: `BorderInfo.exe /install` bzw. `BorderInfo.exe /uninstall`, jeweils mit `/quiet`.
 
 ### Menü
 
@@ -43,7 +43,7 @@ Bei **Bildschirm** legst du fest, ob der Rand auf allen Bildschirmen oder nur au
 
 Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache von Windows, bei anderen Sprachen Englisch. Das Setup ist nur auf Deutsch.
 
-Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet ein Doppelklick auf `%USERPROFILE%\.claude-rand\ClaudeRand.exe` das Menü.
+Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet ein Doppelklick auf `%USERPROFILE%\.claude-rand\BorderInfo.exe` das Menü.
 
 ### Cloud-Sitzungen
 
@@ -99,7 +99,7 @@ Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut Claude
 - **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und ersetzt damit direkt die installierte Datei. Klappt das nicht, bleibt die alte Version.
 - **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
 
-Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
+Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `BorderInfo.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
 
 Die Version 1.0.0 Beta 1 kann das noch nicht und muss einmal von Hand aktualisiert werden.
 
@@ -113,12 +113,12 @@ Das Programm ist nicht signiert. Manche Virenscanner (z. B. Norton mit „IDP.Ge
 Wenn der Rand zwar läuft, aber nicht automatisch mit Windows startet, hat der Scanner nur den Autostart-Eintrag verhindert. Trage ihn dann mit diesem Befehl in PowerShell nach (das lässt der Scanner meist zu):
 
 ```powershell
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ClaudeRand -Value "`"$env:USERPROFILE\.claude-rand\ClaudeRand.exe`""
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ClaudeRand -Value "`"$env:USERPROFILE\.claude-rand\BorderInfo.exe`""
 ```
 
 ## Entfernen
 
-In den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `ClaudeRand.exe` noch einmal starten und **Nein** wählen.
+In den Windows-Einstellungen unter **Apps > Installierte Apps > Claude Border Info**, oder `BorderInfo.exe` noch einmal starten und **Nein** wählen.
 
 ## Selbst bauen
 
@@ -135,7 +135,7 @@ Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `
 ### Neue Version veröffentlichen
 
 1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.1.1`, und bauen.
-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `dist\BorderInfo.exe` unter genau diesem Namen anhängen, dazu dieselbe Datei noch einmal als `ClaudeRand.exe`: Versionen bis 1.2.2 finden Updates nur unter dem alten Namen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
 
 Oder auf GitHub unter **Actions > Windows-Build > Run workflow** den Text für das Release eingeben: Dann baut und prüft GitHub die Version aus `main` und legt das Release selbst an.
 
