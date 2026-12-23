@@ -39,7 +39,7 @@ Ohne Fenster: `BorderInfo.exe /install` bzw. `BorderInfo.exe /uninstall`, jeweil
 - über das GitHub-Logo dieses Repo öffnen
 - in den **Einstellungen** die Sprache und die Tastenkombination ändern, den Bildschirm wählen und [Cloud-Sitzungen](#cloud-sitzungen) einschalten
 
-Bei **Bildschirm** legst du fest, ob der Rand auf allen Bildschirmen oder nur auf einem erscheint. **Vorschau** zeigt ihn dort 3 Sekunden lang, auch wenn Claude gerade nicht läuft. Die Nummern können von denen in den Windows-Einstellungen abweichen. Ist der gewählte Bildschirm nicht angeschlossen, erscheint der Rand auf allen.
+Bei **Bildschirm** hakst du an, welche Bildschirme den Rand zeigen: alle, einen oder mehrere. Mindestens einer bleibt angehakt. **Vorschau** zeigt ihn dort 3 Sekunden lang, auch wenn Claude gerade nicht läuft. Die Nummern können von denen in den Windows-Einstellungen abweichen. Ist keiner der gewählten Bildschirme angeschlossen, erscheint der Rand auf allen.
 
 Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache von Windows, bei anderen Sprachen Englisch. Das Setup ist nur auf Deutsch.
 

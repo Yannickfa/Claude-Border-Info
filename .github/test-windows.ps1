@@ -169,12 +169,21 @@ Click 'Vorschau'; Shot '2b-vorschau'
 Check ([Mouse]::Border() -and [Mouse]::Vis()) 'Vorschau zeigt den Rand, das Menue bleibt offen'
 Start-Sleep 4
 Check (![Mouse]::Border() -and [Mouse]::Vis()) 'Vorschau verschwindet wieder'
-Click 'Alle Bildschirme'; Shot '2c-bildschirme'; ClickItem 1; Shot '2d-ein-bildschirm'
-Check ((Settings) -match '"screen":"[^"]*DISPLAY\d+"') 'Ein Bildschirm gewaehlt'
-Click 'Vorschau'; Shot '2e-vorschau-ein-bildschirm'
-Check ([Mouse]::Border()) 'Vorschau auf dem gewaehlten Bildschirm'
-Click 'Bildschirm 1'; ClickItem 0
-Check ((Settings) -match '"screen":""') 'Wieder alle Bildschirme'
+Click 'Alle Bildschirme'; Shot '2c-bildschirme'; ClickItem 1; Shot '2d-letzter-haken'
+Check ((Settings) -match '"screen":""') 'Der letzte Haken bleibt'
+ClickItem 0   # bricht ab, wenn die Liste nach dem ersten Klick nicht mehr offen ist
+Check ([Mouse]::Vis()) 'Die Liste bleibt beim Anklicken offen'
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+Check ([Mouse]::Vis()) 'Esc schliesst nur die Liste'
+Click 'Vorschau'; Shot '2e-vorschau-nach-auswahl'
+Check ([Mouse]::Border()) 'Vorschau nach der Auswahl'
+# Der Testrechner hat nur einen Bildschirm: die Auswahl mit drei gedachten pruefen
+$toggle = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe)).GetType('Screens').GetMethod('Toggle', [Reflection.BindingFlags]'NonPublic,Static')
+$three = [Collections.Generic.List[string]]@('D1', 'D2', 'D3')
+foreach ($t in @(('', 'D2', 'D1,D3'), ('D1,D3', 'D1', 'D3'), ('D3', 'D3', 'D3'), ('D3', 'D1', 'D1,D3'), ('D1,D3', 'D2', ''), ('D3', '', ''), ('D9', 'D1', 'D9,D2,D3'), ('D2,D9', 'D1', 'D9,D1,D2'))) {
+    $r = $toggle.Invoke($null, [object[]]@($t[0], $three, $t[1]))
+    Check ($r -ceq $t[2]) "Auswahl '$($t[0])', Klick auf '$($t[1])': '$r'"
+}
 Start-Sleep 4
 
 $link = 'beispiel-default-rtdb.europe-west1.firebasedatabase.app'
