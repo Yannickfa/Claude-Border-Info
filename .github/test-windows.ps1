@@ -25,6 +25,28 @@ function Dump {
         }
     }
 }
+function HasWindow {
+    foreach ($p in Get-Process ClaudeRand -ErrorAction SilentlyContinue) {
+        $pc = New-Object System.Windows.Automation.PropertyCondition $auto::ProcessIdProperty, $p.Id
+        foreach ($w in $auto::RootElement.FindAll($scope::Children, $pc)) { if ($w.Current.Name -eq 'Border Info') { return $true } }
+    }
+    return $false
+}
+# Ein zweiter Start oeffnet das Menue. Nimmt ihm ein anderes Fenster den Fokus, schliesst es sich absichtlich: nochmal
+function OpenMenu {
+    for ($try = 1; $try -le 3; $try++) {
+        Start-Process $exe
+        $seen = $false
+        for ($n = 0; $n -lt 30; $n++) { Start-Sleep -Milliseconds 100; if (HasWindow) { $seen = $true } elseif ($seen) { break } }
+        if (HasWindow) { return }
+        $f = Get-Process -Id ([Mouse]::Foreground()) -ErrorAction SilentlyContinue
+        Write-Host "INFO Versuch ${try}: Menue nicht offen, kurz gesehen=$seen, im Vordergrund: $($f.ProcessName) '$($f.MainWindowTitle)'"
+        Get-Process ClaudeRand -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "INFO   Prozess $($_.Id) seit $($_.StartTime.ToString('HH:mm:ss.f'))" }
+    }
+    Shot 'fehler'
+    Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-3); Level=2} -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "INFO $($_.ProviderName): $($_.Message)" }
+    throw 'Menue oeffnet sich nicht'
+}
 function Click($name) {
     $c = New-Object System.Windows.Automation.PropertyCondition $auto::NameProperty, $name
     for ($n = 0; $n -lt 20; $n++) {
@@ -67,6 +89,9 @@ using System; using System.Runtime.InteropServices;
 public static class Mouse {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
+    public static int Foreground() { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; }
     public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
 }
 '@
@@ -78,6 +103,11 @@ Check ((Get-Content "$env:USERPROFILE\.claude\settings.json" -Raw) -match 'Claud
 
 $in = "$env:TEMP\ereignis.json"
 [IO.File]::WriteAllText($in, '{"session_id":"test-1","hook_event_name":"UserPromptSubmit"}')
+# Das Setup startet das Programm ueber den Explorer, das kann dauern. Ein verspaeteter Start
+# wirkt wie ein zweiter Doppelklick und wuerde spaeter das Menue wieder schliessen
+$t0 = Get-Date
+while (!(Get-Process ClaudeRand -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 200 }
+Write-Host ("INFO Start durch das Setup nach {0:n1} s: {1}" -f ((Get-Date) - $t0).TotalSeconds, [bool](Get-Process ClaudeRand -ErrorAction SilentlyContinue))
 Get-Process ClaudeRand -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Process $exe 'hook' -RedirectStandardInput $in -Wait
 Check ((Get-Content "$dir\state\test-1.json" -Raw) -match '"status":"work"') 'Hook schreibt den Status'
@@ -85,7 +115,7 @@ Check ((Get-Content "$dir\state\test-1.json" -Raw) -match '"status":"work"') 'Ho
 [IO.File]::WriteAllText("$dir\settings.json", '{"language":"de","mods":1,"key":67}')
 Start-Process $exe; Start-Sleep 3
 Check (@(Get-Process ClaudeRand).Count -eq 1) 'Programm laeuft'
-Start-Process $exe; Start-Sleep 2   # zweiter Start oeffnet das Menue
+OpenMenu
 Shot '1-menue'
 Click 'Einstellungen'; Shot '2-einstellungen'
 
@@ -108,7 +138,7 @@ EnterLink "https://$link/"; Start-Sleep 2; Click 'Speichern'; Shot '6-gespeicher
 Check ((Settings) -match [regex]::Escape("`"cloudHost`":`"$link`"")) 'Link lokal gespeichert, Getipptes bleibt stehen'
 
 Get-Process ClaudeRand | Stop-Process -Force
-Start-Process $exe; Start-Sleep 3; Start-Process $exe; Start-Sleep 2
+Start-Process $exe; Start-Sleep 3; OpenMenu
 Click 'Einstellungen'; Shot '7-nach-neustart'
 Click 'Aus'; ClickItem 0; Shot '8-eingeschaltet'
 Check ((Settings) -match '"cloudOn":true') 'Nach Neustart mit gespeichertem Link eingeschaltet'
@@ -121,7 +151,7 @@ $pcLink = [System.Windows.Forms.Clipboard]::GetText()
 Check ($pcLink -eq "https://$link/$channel") 'Link fuer anderen PC kopiert'
 Get-Process ClaudeRand | Stop-Process -Force
 [IO.File]::WriteAllText("$dir\settings.json", '{"language":"de","mods":1,"key":67}')
-Start-Process $exe; Start-Sleep 3; Start-Process $exe; Start-Sleep 2
+Start-Process $exe; Start-Sleep 3; OpenMenu
 Click 'Einstellungen'
 EnterLink $pcLink.Substring(0, $pcLink.Length - 3); Click 'Speichern'
 Check (!((Settings) -match 'cloudOn":true')) 'Unvollstaendiger Link wird abgelehnt'
