@@ -1,11 +1,11 @@
 // Claude Border Info: farbiger Bildschirmrand als Claude-Status.
 // Eine einzige, offen sichtbare Datei; sie packt nichts aus und versteckt nichts.
-//   ClaudeRand.exe             Doppelklick: fragt, ob installiert werden soll (ausserhalb des Installationsordners)
+//   BorderInfo.exe             Doppelklick: fragt, ob installiert werden soll (ausserhalb des Installationsordners)
 //                              bzw. zeigt den Rand (als installierte Kopie)
-//   ClaudeRand.exe /install    installieren oder aktualisieren
-//   ClaudeRand.exe /uninstall  entfernen
-//   ClaudeRand.exe /update     sofort nach einer neuen Version suchen
-//   ClaudeRand.exe hook        wird von Claude Code aufgerufen, liest ein Ereignis von stdin
+//   BorderInfo.exe /install    installieren oder aktualisieren
+//   BorderInfo.exe /uninstall  entfernen
+//   BorderInfo.exe /update     sofort nach einer neuen Version suchen
+//   BorderInfo.exe hook        wird von Claude Code aufgerufen, liest ein Ereignis von stdin
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -30,12 +30,10 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.2.2")]
+[assembly: AssemblyInformationalVersion("1.2.3")]
 
 static class Program
 {
-    // Nur die sichtbaren Namen. Die Datei heisst weiter ClaudeRand.exe, sonst finden
-    // aeltere Versionen keine Updates mehr
     public const string Name = "Claude Border Info", ShortName = "Border Info";
 
     [STAThread]
@@ -1139,7 +1137,10 @@ static class Native
 static class Updater
 {
     public const string Repo = "Yannickfa/Claude-Border-Info";
-    const string Asset = "ClaudeRand.exe";
+    public const string Asset = "BorderInfo.exe";
+    // So hiess die Datei bis 1.2.2. Diese Versionen finden Updates nur unter dem alten Namen,
+    // deshalb haengt build.yml jedem Release dieselbe Datei auch so an
+    public const string LegacyAsset = "ClaudeRand.exe";
     const int MaxBytes = 20 * 1024 * 1024;
 
     public class Release
@@ -1265,7 +1266,18 @@ static class Updater
     /// Raeumt die alte Datei des letzten Updates weg
     public static void Clean()
     {
-        try { File.Delete(OldFile(Application.ExecutablePath)); } catch { }
+        string exe = Application.ExecutablePath;
+        try { File.Delete(OldFile(exe)); } catch { }
+        if (!string.Equals(Path.GetFileName(exe), Asset, StringComparison.OrdinalIgnoreCase)) return;
+        // Offene Claude-Sitzungen rufen nach dem Umstieg noch die alte Datei auf: einen Tag behalten
+        string legacy = Path.Combine(Path.GetDirectoryName(exe), LegacyAsset);
+        try
+        {
+            if (File.GetLastWriteTimeUtc(legacy) > DateTime.UtcNow.AddDays(-1)) return;
+            File.Delete(OldFile(legacy));
+            File.Delete(legacy);
+        }
+        catch { } // beim naechsten Start wieder
     }
 
     static byte[] Fetch(string url)
@@ -2089,7 +2101,7 @@ class UpdatePopup : ClaudeForm
     }
 }
 
-/// Installiert, aktualisiert und entfernt ClaudeRand fuer den angemeldeten Nutzer.
+/// Installiert, aktualisiert und entfernt das Programm fuer den angemeldeten Nutzer.
 /// Kopiert dafuer diese laufende Datei selbst, ohne etwas auszupacken.
 static class Setup
 {
@@ -2103,7 +2115,7 @@ static class Setup
 
     static bool quiet, test, updated;
     static int keep; // alte Version, die beim Update noch aufpasst
-    static string dir, exe, settings, shortcut;
+    static string dir, exe, legacy, settings, shortcut; // legacy: Datei bis 1.2.2
 
     public static int Run(string[] args)
     {
@@ -2130,7 +2142,8 @@ static class Setup
             else { Say("Unbekannte Option: " + args[i], MessageBoxIcon.Error); return 2; }
         }
         dir = Path.Combine(home, ".claude-rand");
-        exe = Path.Combine(dir, "ClaudeRand.exe");
+        exe = Path.Combine(dir, Updater.Asset);
+        legacy = Path.Combine(dir, Updater.LegacyAsset);
         settings = Path.Combine(home, ".claude", "settings.json");
         shortcut = Path.Combine(startup, "ClaudeRand.lnk");
 
@@ -2138,7 +2151,11 @@ static class Setup
         {
             if (mode == "" && quiet) mode = "/install";
             if (mode == "") mode = Ask();
-            if (mode == "/install") Install();
+            if (mode == "/install")
+            {
+                Install();
+                if (updated && Same(Application.ExecutablePath, legacy)) WaitForOld();
+            }
             else if (mode == "/uninstall") Uninstall();
             return 0;
         }
@@ -2149,9 +2166,17 @@ static class Setup
         }
     }
 
+    /// Update von 1.2.2 oder aelter: Die alte Version prueft 30 Sekunden lang, ob ClaudeRand.exe laeuft,
+    /// sonst macht sie das Update rueckgaengig. So lange offen bleiben, auch wenn die Meldung schon zu ist
+    static void WaitForOld()
+    {
+        try { using (Process p = Process.GetProcessById(keep)) p.WaitForExit(60000); }
+        catch (Exception) { } // schon beendet
+    }
+
     static string Ask()
     {
-        if (File.Exists(exe))
+        if (File.Exists(exe) || File.Exists(legacy))
         {
             DialogResult r = MessageBox.Show(
                 "Claude Border Info ist schon installiert.\n\nJa = aktualisieren\nNein = entfernen",
@@ -2175,6 +2200,7 @@ static class Setup
 
         Directory.CreateDirectory(dir);
         Stop(exe, keep);
+        Stop(legacy, keep);
         // Diese laufende Datei an ihren Platz kopieren (kein Auspacken, kein zweites Programm)
         string self = Application.ExecutablePath;
         if (!Same(self, exe))
@@ -2182,6 +2208,10 @@ static class Setup
             byte[] bytes = File.ReadAllBytes(self);
             Retry(delegate { File.WriteAllBytes(exe, bytes); });
         }
+
+        // Ab jetzt laeuft die Frist zum Aufraeumen, siehe Updater.Clean
+        if (File.Exists(legacy) && !Same(self, legacy))
+            try { Retry(delegate { File.SetLastWriteTimeUtc(legacy, DateTime.UtcNow); }); } catch (Exception) { }
 
         RemoveHooks(json, true);
         AddHooks(json);
@@ -2224,7 +2254,7 @@ static class Setup
         if (!test && Same(Path.GetDirectoryName(self), dir))
         {
             // Eine laufende Datei kann sich nicht selbst loeschen: aus Temp weitermachen
-            string copy = Path.Combine(Path.GetTempPath(), "ClaudeRand-Uninstall.exe");
+            string copy = Path.Combine(Path.GetTempPath(), "BorderInfo-Uninstall.exe");
             File.Copy(self, copy, true);
             Process.Start(copy, "/uninstall" + (quiet ? " /quiet" : ""));
             return;
@@ -2236,6 +2266,7 @@ static class Setup
         Dictionary<string, object> json = ReadSettings();
         if (RemoveHooks(json, false)) WriteSettings(json);
         Stop(exe, 0);
+        Stop(legacy, 0);
         RemoveAutostart();
         if (Directory.Exists(dir)) Retry(delegate { Directory.Delete(dir, true); });
         if (test) return;
@@ -2298,7 +2329,7 @@ static class Setup
         }
     }
 
-    /// Entfernt nur Hooks, die ClaudeRand.exe aufrufen.
+    /// Entfernt nur Hooks, die BorderInfo.exe aufrufen.
     /// keepEmpty erhaelt die Reihenfolge, wenn sie gleich wieder eingetragen werden
     static bool RemoveHooks(Dictionary<string, object> json, bool keepEmpty)
     {
@@ -2338,7 +2369,7 @@ static class Setup
     {
         var h = hook as Dictionary<string, object>;
         object c;
-        return h != null && h.TryGetValue("command", out c) && c is string && Same((string)c, exe);
+        return h != null && h.TryGetValue("command", out c) && c is string && (Same((string)c, exe) || Same((string)c, legacy));
     }
 
     static void Print(object o, StringBuilder sb, string pad)
@@ -2425,7 +2456,7 @@ static class Setup
         lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null);
     }
 
-    /// Beendet ClaudeRand an diesem Platz, aber nie sich selbst und nicht den Prozess keepId
+    /// Beendet das Programm an diesem Platz, aber nie sich selbst und nicht den Prozess keepId
     public static void Stop(string path, int keepId)
     {
         foreach (Process p in At(path))
@@ -2448,7 +2479,7 @@ static class Setup
     {
         var found = new List<Process>();
         int me = Process.GetCurrentProcess().Id;
-        foreach (Process p in Process.GetProcessesByName("ClaudeRand"))
+        foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))
         {
             bool hit = false;
             try { hit = p.Id != me && Same(p.MainModule.FileName, path); }

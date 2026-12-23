@@ -28,11 +28,11 @@ jobs:
           path: bilder
       - name: Pruefsumme
         shell: powershell
-        run: (Get-FileHash dist\ClaudeRand.exe -Algorithm SHA256).Hash.ToLower()
+        run: (Get-FileHash dist\BorderInfo.exe -Algorithm SHA256).Hash.ToLower()
       - uses: actions/upload-artifact@v4
         with:
-          name: ClaudeRand
-          path: dist/ClaudeRand.exe
+          name: BorderInfo
+          path: dist/BorderInfo.exe
           if-no-files-found: error
 
   release:
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: ClaudeRand
+          name: BorderInfo
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,5 +54,7 @@ jobs:
           v=$(sed -n 's/^\[assembly: AssemblyInformationalVersion("\([0-9A-Za-z.-]*\)").*/\1/p' ClaudeRand.cs)
           test -n "$v"
           pre=; case "$v" in *-*) pre=--prerelease ;; esac
-          printf '%s\n\nSHA-256 von `ClaudeRand.exe`:\n`%s`\n' "$NOTES" "$(sha256sum ClaudeRand.exe | cut -d' ' -f1)" > notes.md
-          gh release create "v$v" ClaudeRand.exe --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre
+          printf '%s\n\nSHA-256 von `BorderInfo.exe`:\n`%s`\n' "$NOTES" "$(sha256sum BorderInfo.exe | cut -d' ' -f1)" > notes.md
+          # Bis 1.2.2 hiess die Datei ClaudeRand.exe, diese Versionen finden Updates nur unter dem alten Namen
+          cp BorderInfo.exe ClaudeRand.exe
+          gh release create "v$v" BorderInfo.exe "ClaudeRand.exe#ClaudeRand.exe (nur für Updates von 1.2.2 und älter)" --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre
