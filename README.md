@@ -47,14 +47,41 @@ Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann n
 
 Ab Version 1.1.0 zeigt der Rand auf Wunsch auch Claude-Code-Sitzungen, die in der Cloud laufen. Voreingestellt ist das aus. Einmal einrichten:
 
-1. **Alt + C > Einstellungen > Cloud-Sitzungen > Einschalten**. Das Setup-Skript liegt danach in der Zwischenablage.
+**Datenbank anlegen** (kostenlos, einmalig)
+
+1. Auf [console.firebase.google.com](https://console.firebase.google.com) ein Projekt anlegen. Google Analytics brauchst du nicht.
+2. Im Projekt die **Realtime Database** öffnen (nicht Firestore), eine Datenbank erstellen und den gesperrten Modus wählen.
+3. Im Reiter **Regeln** alles durch den folgenden Text ersetzen und veröffentlichen:
+
+```json
+{
+  "rules": {
+    "$channel": {
+      ".read": "$channel.length === 44 && $channel.beginsWith('border-info-')",
+      "$session": {
+        ".write": "$channel.length === 44 && $channel.beginsWith('border-info-') && $session.length === 16",
+        ".validate": "newData.hasChildren(['s', 't'])",
+        "s": { ".validate": "newData.val() === 'work' || newData.val() === 'wait' || newData.val() === 'done' || newData.val() === 'error'" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
+```
+
+4. Im Reiter **Daten** die Adresse der Datenbank kopieren (`https://….firebasedatabase.app` oder `https://….firebaseio.com`).
+
+**Einschalten**
+
+1. Mit der kopierten Adresse in der Zwischenablage: **Alt + C > Einstellungen > Cloud-Sitzungen > Einschalten**. Danach liegt das Setup-Skript in der Zwischenablage und darunter steht die Adresse, die du gleich brauchst.
 2. In der Claude-App die Einstellungen der Cloud-Umgebung öffnen und das Skript bei **Setup script** einfügen. Steht dort schon eines, die Zeile darunter ergänzen.
-3. Dort unter **Network access** bei **Allowed domains** `ntfy.sh` ergänzen.
+3. Dort unter **Network access** bei **Allowed domains** die Adresse der Datenbank ohne `https://` ergänzen.
 4. Eine **neue** Cloud-Sitzung starten. Schon laufende Sitzungen melden sich nicht.
 
-Das gilt für alle Repos, die diese Cloud-Umgebung benutzen. Bei mehreren Umgebungen das Skript in jede einfügen.
+Das gilt für alle Repos, die diese Cloud-Umgebung benutzen. Bei mehreren Umgebungen das Skript in jede einfügen. Ob der PC mit der Datenbank verbunden ist, steht unten in den Einstellungen.
 
-Cloud-Sitzungen erreichen deinen PC nicht direkt. Sie senden ihren Status deshalb über [ntfy.sh](https://ntfy.sh), einen kostenlosen Dienst eines anderen Anbieters: nur „arbeitet“, „wartet“, „fertig“, „Fehler“ oder „Ende“ und eine gehashte Sitzungskennung, keine Chat-Inhalte. ntfy.sh sieht dabei auch die IP-Adresse deines PCs. Der Kanalname im Setup-Skript ist geheim: Wer ihn kennt, kann den Status mitlesen oder fälschen. Veröffentliche ihn nicht.
+Cloud-Sitzungen erreichen deinen PC nicht direkt, deshalb läuft ihr Status über deine eigene Datenbank bei Google: nur „arbeitet“, „wartet“, „fertig“ oder „Fehler“, die Uhrzeit und eine gehashte Sitzungskennung, keine Chat-Inhalte. Der Kanalname im Setup-Skript ist geheim: Wer ihn und die Adresse kennt, kann den Status mitlesen oder fälschen. Veröffentliche ihn nicht.
 
 Ausschalten: am PC im selben Menü auf **Ausschalten**. Damit auch die Cloud nichts mehr sendet, die Zeile aus dem Setup-Skript der Umgebung löschen.
 
@@ -109,7 +136,7 @@ Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas we
 
 - Nur Claude-Code-Sitzungen melden ihren Status, normale Chats nicht.
 - Nach dem Klick auf „Erlauben" bleibt der Rand gelb, bis der erlaubte Befehl fertig ist.
-- Cloud-Sitzungen: ntfy.sh begrenzt die Zahl der Nachrichten, deshalb kann ein Wechsel fehlen. Meldet sich eine Sitzung 30 Minuten lang nicht, gilt sie nicht mehr als arbeitend.
+- Cloud-Sitzungen: Meldet sich eine Sitzung 30 Minuten lang nicht, gilt sie nicht mehr als arbeitend.
 - Spiele im exklusiven Vollbild können den Rand überdecken.
 
 ## Wo was liegt

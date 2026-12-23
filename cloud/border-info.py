@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Claude Border Info in der Cloud: meldet den Status einer Cloud-Sitzung an den PC.
 
-  border-info.py install <kanal>   traegt die Status-Hooks in ~/.claude/settings.json ein
-  border-info.py hook              wird von Claude Code aufgerufen, liest ein Ereignis von stdin
+  border-info.py install <datenbank> <kanal>   traegt die Status-Hooks in ~/.claude/settings.json ein
+  border-info.py hook                          wird von Claude Code aufgerufen, liest ein Ereignis von stdin
 
+Der Status liegt in der eigenen Firebase-Datenbank des Nutzers (Regeln: firebase-rules.json).
 Gesendet werden nur der Status und eine gehashte Sitzungskennung, keine Chat-Inhalte.
 """
 import fcntl
@@ -16,11 +17,11 @@ import sys
 import time
 import urllib.request
 
-SERVER = os.environ.get("BORDER_INFO_SERVER", "https://ntfy.sh")
 CLAUDE = os.path.join(os.path.expanduser("~"), ".claude")
 HOME = os.path.join(CLAUDE, "border-info")
 SCRIPT = os.path.join(HOME, "border-info.py")
-CHANNEL = os.path.join(HOME, "channel")
+CONFIG = os.path.join(HOME, "config.json")
+HOST = r"[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)"
 REPEAT = 600      # laufende Aufgabe hoechstens so oft erneut melden (Sekunden)
 RETRY = 30        # nach einem Fehler nicht jeden Befehl aufhalten (Sekunden)
 TIMEOUT = 3
@@ -90,7 +91,7 @@ def apply(state, e):
     elif event == "SessionEnd":
         # Gruen und Rot sollen das Ende einer ruhenden Sitzung ueberleben
         if state["status"] in ("done", "error") and not pending and e.get("reason") != "clear":
-            return False
+            return True  # unveraendert, aber eine verlorene Meldung wird nachgeholt
         state["status"] = "idle"
         pending.clear()
     else:
@@ -99,15 +100,19 @@ def apply(state, e):
 
 
 def due(state, status, now):
-    """Nur Wechsel melden: ntfy.sh erlaubt nur begrenzt viele Nachrichten."""
+    """Nur Wechsel melden, damit Claude nicht bei jedem Befehl auf das Netz wartet."""
     if status == state["sent"]:
         return status == "work" and now - state["sent_at"] >= REPEAT and now - state["failed_at"] >= RETRY
     return status != "work" or now - state["failed_at"] >= RETRY
 
 
-def send(channel, session, status):
-    body = json.dumps({"id": session, "s": status}).encode()
-    request = urllib.request.Request(SERVER + "/" + channel, data=body, headers={"User-Agent": "ClaudeRand"})
+def send(config, session, status):
+    # BORDER_INFO_SERVER: nur zum Testen gegen den Firebase-Emulator
+    server = os.environ.get("BORDER_INFO_SERVER") or "https://" + config["host"]
+    url = "%s/%s/%s.json?print=silent" % (server, config["channel"], session)
+    body = None if status == "idle" else json.dumps({"s": status, "t": {".sv": "timestamp"}}).encode()
+    request = urllib.request.Request(url, data=body, method="PUT" if body else "DELETE",
+                                     headers={"User-Agent": "ClaudeRand"})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:
         reply.read()
 
@@ -116,8 +121,8 @@ def hook():
     e = json.load(sys.stdin)
     if not e.get("session_id"):
         return
-    with open(CHANNEL) as f:
-        channel = f.read().strip()
+    with open(CONFIG) as f:
+        config = json.load(f)
     session = hashlib.sha256(str(e["session_id"]).encode()).hexdigest()[:16]
     # Parallele Hooks nacheinander abarbeiten
     with open(os.path.join(HOME, session + ".json"), "a+") as f:
@@ -142,11 +147,15 @@ def hook():
         now = time.time()
         if not due(state, status, now):
             return
-        try:
-            send(channel, session, status)
-            state.update(sent=status, sent_at=now, failed_at=0)
-        except Exception:
-            state["failed_at"] = now
+        state["failed_at"] = now
+        for _ in range(2):
+            try:
+                send(config, session, status)
+                state.update(sent=status, sent_at=now, failed_at=0)
+                break
+            except Exception:
+                if time.time() - now > 1:
+                    break  # Claude nicht laenger aufhalten
         save()
 
 
@@ -154,7 +163,9 @@ def is_ours(h):
     return isinstance(h, dict) and SCRIPT in str(h.get("command", ""))
 
 
-def install(channel):
+def install(host, channel):
+    if not re.fullmatch(HOST, host):
+        raise SystemExit("Claude Border Info: ungueltige Datenbank")
     if not re.fullmatch(r"border-info-[0-9a-f]{32}", channel):
         raise SystemExit("Claude Border Info: ungueltiger Kanal")
     settings = os.path.join(CLAUDE, "settings.json")
@@ -176,9 +187,9 @@ def install(channel):
     os.makedirs(HOME, exist_ok=True)
     if os.path.realpath(__file__) != os.path.realpath(SCRIPT):
         shutil.copyfile(__file__, SCRIPT)
-    with open(CHANNEL, "w") as f:
-        f.write(channel)
-    os.chmod(CHANNEL, 0o600)
+    with open(CONFIG, "w") as f:
+        json.dump({"host": host, "channel": channel}, f)
+    os.chmod(CONFIG, 0o600)
     with open(settings + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
     os.replace(settings + ".tmp", settings)
@@ -186,8 +197,8 @@ def install(channel):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "install":
-        install(sys.argv[2])
+    if len(sys.argv) == 4 and sys.argv[1] == "install":
+        install(sys.argv[2], sys.argv[3])
     elif sys.argv[1:] == ["hook"]:
         # Ein Fehler hier darf Claude nie stoeren: immer 0, nie eine Ausgabe
         try:
