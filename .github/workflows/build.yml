@@ -1,4 +1,4 @@
-name: Build
+name: Windows-Build
 on:
   pull_request:
   # Von Hand gestartet: nach bestandener Pruefung zusaetzlich das Release anlegen
@@ -7,11 +7,6 @@ on:
       notes:
         description: Text fuer das Release
         required: true
-      mac:
-        description: Mac-Rechner (macos-latest hat Apple Silicon und ist manchmal lange belegt)
-        type: choice
-        options: [macos-latest, macos-15-intel]
-        default: macos-latest
 permissions:
   contents: read
 jobs:
@@ -40,35 +35,9 @@ jobs:
           path: dist/ClaudeRand.exe
           if-no-files-found: error
 
-  mac:
-    runs-on: ${{ inputs.mac || 'macos-latest' }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - name: Bauen
-        run: mac/build.sh
-      - name: Echte Claude-App laden
-        continue-on-error: true
-        run: brew install --cask claude
-      - name: Pruefen
-        run: python3 .github/test-mac.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: bilder-mac
-          path: bilder-mac
-      - name: Pruefsumme
-        run: shasum -a 256 dist/ClaudeBorderInfo-mac.zip
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ClaudeBorderInfo-mac
-          path: dist/ClaudeBorderInfo-mac.zip
-          if-no-files-found: error
-
   release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [build, mac]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -77,9 +46,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ClaudeRand
-      - uses: actions/download-artifact@v4
-        with:
-          name: ClaudeBorderInfo-mac
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -88,8 +54,5 @@ jobs:
           v=$(sed -n 's/^\[assembly: AssemblyInformationalVersion("\([0-9A-Za-z.-]*\)").*/\1/p' ClaudeRand.cs)
           test -n "$v"
           pre=; case "$v" in *-*) pre=--prerelease ;; esac
-          printf '%s\n' "$NOTES" > notes.md
-          for f in ClaudeRand.exe ClaudeBorderInfo-mac.zip; do
-            printf '\nSHA-256 von `%s`:\n`%s`\n' "$f" "$(sha256sum "$f" | cut -d' ' -f1)" >> notes.md
-          done
-          gh release create "v$v" ClaudeRand.exe ClaudeBorderInfo-mac.zip --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre
+          printf '%s\n\nSHA-256 von `ClaudeRand.exe`:\n`%s`\n' "$NOTES" "$(sha256sum ClaudeRand.exe | cut -d' ' -f1)" > notes.md
+          gh release create "v$v" ClaudeRand.exe --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre

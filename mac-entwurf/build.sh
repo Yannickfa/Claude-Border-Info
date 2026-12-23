@@ -1,11 +1,9 @@
 #!/bin/bash
 # Baut dist/ClaudeBorderInfo-mac.zip. Braucht nur die Xcode-Befehlszeilenwerkzeuge (xcode-select --install).
 set -euo pipefail
-cd "$(dirname "$0")/.."
-# Eine Version fuer Windows und Mac. VERSION=... nur zum Testen
-version=${VERSION:-$(sed -n 's/^\[assembly: AssemblyInformationalVersion("\([0-9A-Za-z.-]*\)").*/\1/p' ClaudeRand.cs)}
+cd "$(dirname "$0")"
+version=${VERSION:-1.3.0}
 out=${OUT:-dist}
-test -n "$version"
 app="$out/Claude Border Info.app"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -14,15 +12,15 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 for arch in arm64 x86_64; do
     xcrun swiftc -O -swift-version 5 -parse-as-library -module-name BorderInfo -target "$arch-apple-macos12.0" \
-        mac/BorderInfo.swift -o "$tmp/$arch"
+        BorderInfo.swift -o "$tmp/$arch"
 done
 lipo -create "$tmp/arm64" "$tmp/x86_64" -output "$app/Contents/MacOS/ClaudeBorderInfo"
 strip -x "$app/Contents/MacOS/ClaudeBorderInfo"
 
 mkdir "$tmp/icon.iconset"
 for s in 16 32 128 256 512; do
-    sips -z $s $s mac/icon.png --out "$tmp/icon.iconset/icon_${s}x${s}.png" > /dev/null
-    sips -z $((s * 2)) $((s * 2)) mac/icon.png --out "$tmp/icon.iconset/icon_${s}x${s}@2x.png" > /dev/null
+    sips -z $s $s icon.png --out "$tmp/icon.iconset/icon_${s}x${s}.png" > /dev/null
+    sips -z $((s * 2)) $((s * 2)) icon.png --out "$tmp/icon.iconset/icon_${s}x${s}@2x.png" > /dev/null
 done
 iconutil -c icns "$tmp/icon.iconset" -o "$app/Contents/Resources/icon.icns"
 

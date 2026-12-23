@@ -2,7 +2,7 @@
 """Nur fuer GitHub Actions: prueft die gebaute Mac-App auf dem Wegwerf-Rechner. Bilder landen in bilder-mac."""
 import hashlib, http.server, json, os, plistlib, re, shutil, subprocess, sys, threading, time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.abspath(__file__))
 TMP = os.path.realpath(os.environ.get("RUNNER_TEMP", "/tmp")) + "/border-test"
 SHOTS = ROOT + "/bilder-mac"
 APP = "Claude Border Info.app"
@@ -74,14 +74,14 @@ def stop(exe):
     wait("beendet", lambda: not pids(exe))
 
 
-run("swiftc", "-swift-version", "5", ROOT + "/.github/mac-helper.swift", "-o", TMP + "/helper")
+run("swiftc", "-swift-version", "5", ROOT + "/mac-helper.swift", "-o", TMP + "/helper")
 print("INFO Bildschirme:", helper("screens"))
 
 # ---- Aufbau
 archs = run("lipo", "-archs", DIST + EXE)[1].split()
 check(sorted(archs) == ["arm64", "x86_64"], "beide Architekturen")
 check(run("codesign", "--verify", "--deep", "--strict", DIST)[0] == 0, "Signatur")
-version = re.search(r'InformationalVersion\("(.*?)"', read(ROOT + "/ClaudeRand.cs"))[1]
+version = re.search(r"VERSION:-(.*?)}", read(ROOT + "/build.sh"))[1]
 with open(DIST + "/Contents/Info.plist", "rb") as f:
     check(plistlib.load(f)["CFBundleShortVersionString"] == version, "Version " + version)
 

@@ -1,4 +1,4 @@
-// Nur fuer .github/test-mac.py: Fenster auflisten, Maus und Tastatur, Farbe eines Bildpunkts.
+// Nur fuer test-mac.py: Fenster auflisten, Maus und Tastatur, Farbe eines Bildpunkts.
 import AppKit
 
 let a = CommandLine.arguments
