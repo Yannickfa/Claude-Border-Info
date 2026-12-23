@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyInformationalVersion("1.1.1")]
 
 static class Program
 {
@@ -580,11 +580,14 @@ class Cloud
     public static bool Valid(string channel) { return channel != null && channelRule.IsMatch(channel); }
     public static bool ValidHost(string host) { return host != null && hostRule.IsMatch(host); }
 
-    /// Aus der kopierten Adresse der Firebase-Konsole den Servernamen holen, sonst null
+    /// Aus dem Link der Datenbank den Servernamen holen, auch ohne https://, sonst null
     public static string HostOf(string text)
     {
         Uri u;
-        if (text == null || !Uri.TryCreate(text.Trim(), UriKind.Absolute, out u) || u.Scheme != "https") return null;
+        if (text == null) return null;
+        text = text.Trim();
+        if (text.IndexOf("://", StringComparison.Ordinal) < 0) text = "https://" + text;
+        if (!Uri.TryCreate(text, UriKind.Absolute, out u) || u.Scheme != "https") return null;
         return ValidHost(u.Host) ? u.Host : null;
     }
 
@@ -1399,7 +1402,12 @@ static class L
         { "turnOff", new[] { "Ausschalten", "Turn off", "Désactiver", "Disattiva", "Desactivar" } },
         { "copySetup", new[] { "Skript kopieren", "Copy script", "Copier le script", "Copia script", "Copiar script" } },
         { "setupCopied", new[] { "Setup-Skript kopiert. In der Cloud-Umgebung einfügen und dort diese Adresse erlauben:\n{0}", "Setup script copied. Paste it into the cloud environment and allow this address there:\n{0}", "Script copié. Collez-le dans l'environnement cloud et autorisez-y cette adresse :\n{0}", "Script copiato. Incollalo nell'ambiente cloud e consenti lì questo indirizzo:\n{0}", "Script copiado. Pégalo en el entorno en la nube y permite allí esta dirección:\n{0}" } },
-        { "needDatabase", new[] { "Kopiere zuerst die Adresse deiner Firebase-Datenbank (https://…) und schalte dann ein. Anleitung: GitHub-Logo.", "First copy the address of your Firebase database (https://…), then turn this on. Guide: GitHub logo.", "Copiez d'abord l'adresse de votre base Firebase (https://…), puis activez. Guide : logo GitHub.", "Copia prima l'indirizzo del tuo database Firebase (https://…), poi attiva. Guida: logo GitHub.", "Copia primero la dirección de tu base de datos Firebase (https://…) y luego activa. Guía: logo de GitHub." } },
+        { "needDatabase", new[] { "Füge zuerst unten den Link deiner Firebase-Datenbank ein. Anleitung: GitHub-Logo.", "First paste the link of your Firebase database below. Guide: GitHub logo.", "Collez d'abord ci-dessous le lien de votre base Firebase. Guide : logo GitHub.", "Incolla prima qui sotto il link del tuo database Firebase. Guida: logo GitHub.", "Pega primero abajo el enlace de tu base de datos Firebase. Guía: logo de GitHub." } },
+        { "link", new[] { "Link der Firebase-Datenbank", "Firebase database link", "Lien de la base Firebase", "Link del database Firebase", "Enlace de la base de datos Firebase" } },
+        { "save", new[] { "Speichern", "Save", "Enregistrer", "Salva", "Guardar" } },
+        { "saved", new[] { "Gespeichert.", "Saved.", "Enregistré.", "Salvato.", "Guardado." } },
+        { "linkChanged", new[] { "Gespeichert. Kopiere jetzt das Setup-Skript neu und erlaube die neue Adresse in der Cloud-Umgebung.", "Saved. Now copy the setup script again and allow the new address in the cloud environment.", "Enregistré. Recopiez le script et autorisez la nouvelle adresse dans l'environnement cloud.", "Salvato. Copia di nuovo lo script e consenti il nuovo indirizzo nell'ambiente cloud.", "Guardado. Copia de nuevo el script y permite la nueva dirección en el entorno en la nube." } },
+        { "linkBad", new[] { "Das ist kein Link einer Realtime Database. Er endet auf .firebasedatabase.app oder .firebaseio.com.", "This is not a Realtime Database link. It ends in .firebasedatabase.app or .firebaseio.com.", "Ce n'est pas un lien Realtime Database. Il finit par .firebasedatabase.app ou .firebaseio.com.", "Non è un link di Realtime Database. Finisce con .firebasedatabase.app o .firebaseio.com.", "No es un enlace de Realtime Database. Termina en .firebasedatabase.app o .firebaseio.com." } },
         { "cloudOk", new[] { "Cloud: verbunden", "Cloud: connected", "Cloud : connecté", "Cloud: connesso", "Nube: conectado" } },
         { "cloudWait", new[] { "Cloud: verbindet …", "Cloud: connecting …", "Cloud : connexion …", "Cloud: connessione …", "Nube: conectando …" } },
         { "cloudBad", new[] { "Cloud: keine Verbindung.", "Cloud: no connection.", "Cloud : pas de connexion.", "Cloud: nessuna connessione.", "Nube: sin conexión." } },
@@ -1524,7 +1532,15 @@ class ClaudeForm : Form
         if (m.Msg == 0x1A) ApplyTheme(); // WM_SETTINGCHANGE: Hell/Dunkel wurde umgestellt
     }
 
-    void ApplyTheme()
+    /// Hoehe aendern, die untere Kante bleibt stehen
+    protected void SetHeight(int height)
+    {
+        int bottom = Bottom;
+        ClientSize = new Size(ClientSize.Width, Px(height));
+        Top = bottom - Height;
+    }
+
+    protected virtual void ApplyTheme()
     {
         Theme.Load();
         BackColor = Theme.Back;
@@ -1595,31 +1611,33 @@ class MenuForm : ClaudeForm
     readonly Hotkey hotkey;
     readonly Cloud cloud;
     readonly Action<Updater.Release> found;
-    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), cloudLabel = new Label(), hint = new Label();
+    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), cloudLabel = new Label(), linkLabel = new Label(), hint = new Label();
+    readonly TextBox link = new TextBox { BorderStyle = BorderStyle.FixedSingle, MaxLength = 300 };
     readonly ClaudeButton check = new ClaudeButton(true), settings = new ClaudeButton(false),
-        language = new ClaudeButton(false), keys = new ClaudeButton(false), cloudButton = new ClaudeButton(false), back = new ClaudeButton(false);
+        language = new ClaudeButton(false), keys = new ClaudeButton(false), cloudButton = new ClaudeButton(false), saveLink = new ClaudeButton(false), back = new ClaudeButton(false);
     readonly LogoButton logo = new LogoButton();
     string status = "", problem = ""; // problem: Meldung in den Einstellungen
     readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer { Interval = 1000 };
     bool inSettings, checking, recording, closing;
 
-    public MenuForm(Hotkey h, Cloud c, Action<Updater.Release> onFound) : base(370, 280)
+    public MenuForm(Hotkey h, Cloud c, Action<Updater.Release> onFound) : base(370, 240)
     {
         hotkey = h;
         cloud = c;
         found = onFound;
-        check.Bounds = Box(16, 142, 338, 36);
+        check.Bounds = Box(16, 122, 338, 36);
         languageLabel.Bounds = Box(16, 52, 150, 32);
         language.Bounds = Box(170, 52, 184, 32);
         hotkeyLabel.Bounds = Box(16, 92, 150, 32);
         keys.Bounds = Box(170, 92, 184, 32);
         cloudLabel.Bounds = Box(16, 132, 150, 32);
         cloudButton.Bounds = Box(170, 132, 184, 32);
-        hint.Bounds = Box(16, 172, 338, 58);
-        logo.Bounds = Box(16, 234, 32, 32);
-        settings.Bounds = back.Bounds = Box(214, 234, 140, 32);
-        language.OrangeHover = keys.OrangeHover = cloudButton.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
-        languageLabel.TextAlign = hotkeyLabel.TextAlign = cloudLabel.TextAlign = ContentAlignment.MiddleLeft;
+        linkLabel.Bounds = Box(16, 170, 338, 24);
+        link.Bounds = Box(16, 199, 226, 26);
+        saveLink.Bounds = Box(250, 196, 104, 32);
+        hint.Bounds = Box(16, 236, 338, 58);
+        language.OrangeHover = keys.OrangeHover = cloudButton.OrangeHover = saveLink.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
+        languageLabel.TextAlign = hotkeyLabel.TextAlign = cloudLabel.TextAlign = linkLabel.TextAlign = ContentAlignment.MiddleLeft;
 
         check.Click += delegate { Check(); };
         logo.Click += delegate { OpenGitHub(); };
@@ -1628,7 +1646,10 @@ class MenuForm : ClaudeForm
         language.Click += delegate { ChooseLanguage(); };
         keys.Click += delegate { if (recording) StopRecording(); else Record(); };
         cloudButton.Click += delegate { ChooseCloud(); };
-        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, cloudLabel, cloudButton, hint, logo, settings, back });
+        saveLink.Click += delegate { SaveLink(); };
+        link.Enter += delegate { if (recording) StopRecording(); };
+        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, cloudLabel, cloudButton,
+            linkLabel, link, saveLink, hint, logo, settings, back });
         refresh.Tick += delegate { if (inSettings) Fill(); }; // Verbindung zur Cloud
         refresh.Start();
         Switch(false);
@@ -1639,8 +1660,15 @@ class MenuForm : ClaudeForm
         if (recording) StopRecording();
         inSettings = toSettings;
         problem = "";
+        // Nur hier fuellen, damit Getipptes nicht verloren geht
+        link.Text = Config.Current.cloudHost == "" ? "" : "https://" + Config.Current.cloudHost;
+        SetHeight(inSettings ? 344 : 240);
+        int bottom = inSettings ? 298 : 194;
+        logo.Bounds = Box(16, bottom, 32, 32);
+        settings.Bounds = back.Bounds = Box(214, bottom, 140, 32);
         info.Visible = check.Visible = settings.Visible = !inSettings;
-        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = cloudLabel.Visible = cloudButton.Visible = hint.Visible = back.Visible = inSettings;
+        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = cloudLabel.Visible = cloudButton.Visible
+            = linkLabel.Visible = link.Visible = saveLink.Visible = hint.Visible = back.Visible = inSettings;
         ActiveControl = inSettings ? back : check;
         Fill();
     }
@@ -1661,6 +1689,8 @@ class MenuForm : ClaudeForm
         keys.Text = recording ? L.T("press") : Hotkey.Name(Config.Current.mods, Config.Current.key);
         cloudLabel.Text = L.T("cloud");
         cloudButton.Text = L.T(Config.Current.cloudOn ? "on" : "off");
+        linkLabel.Text = L.T("link");
+        saveLink.Text = L.T("save");
         hint.Text = problem != "" ? problem : recording ? L.T("keyRule")
             : Config.Current.cloudOn ? cloud.Info : "";
     }
@@ -1733,16 +1763,38 @@ class MenuForm : ClaudeForm
     {
         if (on)
         {
-            // Die Adresse kommt aus der Zwischenablage, eine frueher benutzte gilt weiter
-            string host = null;
-            try { host = Cloud.HostOf(Clipboard.GetText()); } catch { }
-            if (host != null) Config.Current.cloudHost = host;
+            if (!SaveLink()) return; // vielleicht eingetippt, aber noch nicht gespeichert
             if (Config.Current.cloudHost == "") { problem = L.T("needDatabase"); Fill(); return; }
             if (Config.Current.cloud == "") Config.Current.cloud = Cloud.NewChannel();
         }
         Config.Current.cloudOn = on;
         Save();
         cloud.Start(Config.Current);
+    }
+
+    /// Speichert den Link lokal in settings.json. Ein leeres Feld entfernt ihn und schaltet die Cloud aus
+    bool SaveLink()
+    {
+        if (recording) StopRecording();
+        string host = link.Text.Trim() == "" ? "" : Cloud.HostOf(link.Text);
+        if (host == null) { problem = L.T("linkBad"); Fill(); return false; }
+        bool changed = host != Config.Current.cloudHost;
+        Config.Current.cloudHost = host;
+        if (host == "") Config.Current.cloudOn = false;
+        else link.Text = "https://" + host;
+        Save();
+        if (changed) cloud.Start(Config.Current);
+        if (problem != "") return false;
+        problem = L.T(changed && Config.Current.cloudOn ? "linkChanged" : "saved");
+        Fill();
+        return true;
+    }
+
+    protected override void ApplyTheme()
+    {
+        base.ApplyTheme();
+        link.BackColor = Theme.Back;
+        link.ForeColor = Theme.Ink;
     }
 
     void CopySetup()
@@ -1788,6 +1840,7 @@ class MenuForm : ClaudeForm
         Keys k = data & Keys.KeyCode;
         if (!recording)
         {
+            if (data == Keys.Enter && link.Focused) { SaveLink(); return true; }
             if (data != Keys.Escape) return base.ProcessCmdKey(ref msg, data);
             if (inSettings) Switch(false); else Close();
             return true;
