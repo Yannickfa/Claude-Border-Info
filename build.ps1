@@ -6,7 +6,7 @@ $dist = $OutDir
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 & $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$dist\ClaudeRand.exe" `
-    "/win32manifest:$PSScriptRoot\app.manifest" `
+    "/win32manifest:$PSScriptRoot\app.manifest" "/win32icon:$PSScriptRoot\icon.ico" `
     /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll `
     "$PSScriptRoot\ClaudeRand.cs" | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Bauen fehlgeschlagen.' }
