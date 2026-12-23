@@ -11,7 +11,8 @@
 <meta property="og:description" content="Farbiger Bildschirmrand für Windows, der zeigt, was Claude Code gerade macht. Kostenlos herunterladen.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://yannickfa.github.io/Claude-Border-Info/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='22' rx='5' fill='%23141413' stroke='%23ff6a00' stroke-width='4'/%3E%3C/svg%3E">
+<meta property="og:image" content="https://yannickfa.github.io/Claude-Border-Info/og.png">
+<link rel="icon" type="image/svg+xml" href="logo-klein.svg">
 <style>
 /* Farben des Rands und der Fenster wie in ClaudeRand.cs (Watcher und Theme) */
 :root { --bg:#fff; --soft:#f5f4f0; --soft2:#e9e7df; --ink:#141413; --gray:#6b6a65; --line:#e6e4dc; --lift:#fff;
@@ -34,7 +35,7 @@ kbd { font:inherit; font-size:.8em; padding:.1em .5em; border-radius:7px; backgr
 .nav { position:sticky; top:0; z-index:9; background:color-mix(in srgb,var(--bg) 86%,transparent); backdrop-filter:blur(16px); }
 .nav > div { max-width:1200px; height:64px; margin:auto; padding:0 20px; display:flex; align-items:center; gap:14px; }
 .brand { display:flex; align-items:center; gap:9px; font-weight:650; text-decoration:none; white-space:nowrap; }
-.mark { width:26px; height:21px; fill:none; stroke:var(--orange); stroke-width:4; flex:none; }
+.mark { width:32px; height:32px; flex:none; }
 .nav nav { margin:0 auto; display:flex; }
 .nav nav a { padding:6px 11px; border-radius:8px; color:var(--gray); text-decoration:none; font-size:15px; }
 .nav nav a:hover { color:var(--ink); background:var(--soft); }
@@ -50,7 +51,7 @@ kbd { font:inherit; font-size:.8em; padding:.1em .5em; border-radius:7px; backgr
 .news { display:inline-flex; gap:7px; align-items:center; padding:4px 13px 4px 4px; border-radius:99px; background:var(--soft); font-size:14px; text-decoration:none; }
 .news > span:first-child { background:var(--btn); color:var(--btn-ink); padding:1px 10px; border-radius:99px; font-weight:600; }
 h1 { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:10px 24px; margin:28px 0 20px; font-size:clamp(1.65rem,3.4vw,2.5rem); line-height:1.2; letter-spacing:-.025em; font-weight:650; }
-.lockup { display:flex; align-items:center; gap:14px; } .lockup .mark { width:1.25em; height:1em; }
+.lockup { display:flex; align-items:center; gap:14px; } .lockup .mark { width:1.5em; height:1.5em; }
 .claim { font-weight:400; padding-left:24px; border-left:1px solid var(--line); }
 .sub { max-width:34em; margin:auto; font-size:18px; color:var(--gray); text-wrap:balance; }
 .ctas { display:flex; flex-wrap:wrap; justify-content:center; gap:9px; margin-top:28px; }
@@ -131,7 +132,7 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
 </svg>
 
 <header class="nav"><div>
-  <a class="brand" href="#top"><svg class="mark" viewBox="0 0 32 26" aria-hidden="true"><rect x="2" y="2" width="28" height="22" rx="5"/></svg><span>Border Info</span></a>
+  <a class="brand" href="#top"><img class="mark" src="logo-klein.svg" width="32" height="32" alt=""><span>Border Info</span></a>
   <nav aria-label="Navigation"><a href="#features"><span lang="de">Funktionen</span><span lang="en">Features</span></a><a href="#menu"><span lang="de">Menü</span><span lang="en">Menu</span></a><a href="#install"><span lang="de">Installieren</span><span lang="en">Install</span></a><a href="#faq"><span lang="de">Fragen</span><span lang="en">FAQ</span></a><a href="#source"><span lang="de">Quellcode</span><span lang="en">Source</span></a></nav>
   <div class="lang" role="group" aria-label="Sprache / Language" hidden><button type="button" data-set="de" aria-label="Deutsch">DE</button><button type="button" data-set="en" aria-label="English">EN</button></div>
   <a class="btn ink sm" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeRand.exe">Download</a>
@@ -140,7 +141,7 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
 <main id="top">
 <section class="hero">
   <a class="news" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest"><span><span lang="de">Neu</span><span lang="en">New</span></span>Version <span class="js-v plain">1.0.4</span> →</a>
-  <h1><span class="lockup"><svg class="mark" viewBox="0 0 32 26" aria-hidden="true"><rect x="2" y="2" width="28" height="22" rx="5"/></svg>Claude Border Info</span><span class="claim"><span lang="de">Sieh, was Claude macht.</span><span lang="en">See what Claude is doing.</span></span></h1>
+  <h1><span class="lockup"><img class="mark" src="logo.svg" width="56" height="56" alt="">Claude Border Info</span><span class="claim"><span lang="de">Sieh, was Claude macht.</span><span lang="en">See what Claude is doing.</span></span></h1>
   <p class="sub"><span lang="de">Ein farbiger Rand um deine Bildschirme zeigt, ob Claude Code arbeitet, fertig ist oder dich braucht.</span><span lang="en">A coloured border around your screens shows whether Claude Code is working, finished or needs you.</span></p>
   <div class="ctas"><a class="btn ink " href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeRand.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft" href="https://github.com/Yannickfa/Claude-Border-Info"><span lang="de">Quellcode auf GitHub</span><span lang="en">Source on GitHub</span></a></div>
   <p class="fine"><span lang="de">Kostenlos · 64 KB · Windows 10 und 11</span><span lang="en">Free · 64 KB · Windows 10 and 11</span></p>
