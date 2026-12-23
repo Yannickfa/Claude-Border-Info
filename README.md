@@ -1,5 +1,7 @@
 # Claude Border Info
 
+**[Website und Download](https://yannickfa.github.io/Claude-Border-Info/)**
+
 Zeigt am Rand aller Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig.
 
 Im Menü heißt das Programm kurz „Border Info“. Die Programmdatei heißt weiter `ClaudeRand.exe` und der Installationsordner `.claude-rand`.
@@ -22,7 +24,7 @@ Schlägt nur ein einzelner Befehl fehl und Claude arbeitet weiter, bleibt der Ra
 
 Voraussetzung: Windows 10 oder 11 und die Claude-Desktop-App.
 
-1. `ClaudeRand.exe` unter **Releases** herunterladen.
+1. `ClaudeRand.exe` auf der [Website](https://yannickfa.github.io/Claude-Border-Info/) oder unter **Releases** herunterladen.
 2. Doppelklick. Das Programm fragt, ob es installiert werden soll, und wählt **OK**.
 
 Es gibt nur diese eine Datei. Sie kopiert sich beim Installieren nach `%USERPROFILE%\.claude-rand`, trägt die Status-Hooks ein und startet künftig mit Windows (Eintrag im Task-Manager unter **Autostart**). Administratorrechte sind nicht nötig.
