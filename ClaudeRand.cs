@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.0.4")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 
 static class Program
 {
@@ -367,6 +367,7 @@ class Watcher : ApplicationContext
     int ticks;
     bool windowOpen;
     Color? shown;
+    readonly Cloud cloud = new Cloud();
 
     public Watcher(EventWaitHandle open)
     {
@@ -378,6 +379,7 @@ class Watcher : ApplicationContext
         poll.Start();
         update.Tick += delegate { update.Stop(); CheckForUpdate(); };
         update.Start();
+        cloud.Start(Config.Current);
     }
 
     bool PopupOpen { get { return popup != null && !popup.IsDisposed; } }
@@ -385,7 +387,7 @@ class Watcher : ApplicationContext
     void ToggleMenu()
     {
         if (menu != null && !menu.IsDisposed) { menu.Close(); return; }
-        menu = new MenuForm(hotkey, Offer);
+        menu = new MenuForm(hotkey, cloud, Offer);
         menu.PlaceAbove(popup);
         menu.Show();
         menu.Activate();
@@ -403,6 +405,7 @@ class Watcher : ApplicationContext
     protected override void ExitThreadCore()
     {
         poll.Stop();
+        cloud.Stop();
         hotkey.Clear();
         base.ExitThreadCore();
     }
@@ -453,19 +456,38 @@ class Watcher : ApplicationContext
     Color? CurrentColor()
     {
         bool work = false, wait = false, done = false, error = false;
+        // Gruen und Rot gelten nur bis zur naechsten Aufgabe, auch wenn die in der Cloud beginnt
+        if (cloud.TakeNewTask())
+            foreach (string f in Store.Files())
+            {
+                SessionState o = Store.Read(f);
+                if (o != null && (o.Finished || o.Crashed)) Store.Delete(f);
+            }
         var files = new List<string>(Store.Files());
         foreach (string f in new List<string>(known.Keys))
             if (!files.Contains(f)) known.Remove(f);
         foreach (string f in files)
         {
-            SessionState s = Store.Read(f);
-            if (s != null) known[f] = s;
+            SessionState s = Store.Read(f), before;
+            if (s != null)
+            {
+                if (s.status == "work" && (!known.TryGetValue(f, out before) || before.status != "work"))
+                    cloud.ClearFinished();
+                known[f] = s;
+            }
             else if (!known.TryGetValue(f, out s)) continue; // wird gerade geschrieben
             if (s.Crashed) error = true;
             else if (s.pending.Count > 0) wait = true;
             else if (s.status == "error") error = true;
             else if (s.status == "done") done = true;
             else if (s.status == "work") work = true;
+        }
+        foreach (string s in cloud.Current())
+        {
+            if (s == "wait") wait = true;
+            else if (s == "error") error = true;
+            else if (s == "done") done = true;
+            else if (s == "work") work = true;
         }
         if (wait || work) idle.Restart();
         else if (idle.Elapsed.TotalSeconds >= HideAfter) return null;
@@ -527,6 +549,289 @@ class Watcher : ApplicationContext
         double phase = Environment.TickCount / 1000.0 * Math.PI; // 2 Sekunden pro Welle
         double o = 0.8 + 0.2 * Math.Sin(phase);
         foreach (Strip s in strips) s.Blend(o);
+    }
+}
+
+/// Empfaengt den Status von Cloud-Sitzungen. Die koennen den PC nicht direkt erreichen, deshalb
+/// legen sie ihn in der eigenen Firebase-Datenbank des Nutzers ab (siehe cloud/border-info.py).
+/// Den Zugriff schuetzt der geheime Kanalname, die Regeln stehen in cloud/firebase-rules.json
+class Cloud
+{
+    class Entry { public string Id, Status; public DateTime Time; }
+
+    public static string TestServer; // nur zum Testen gegen den Firebase-Emulator
+    const int WorkMinutes = 30; // laufende Aufgaben melden sich etwa alle 10 Minuten
+    const int WaitHours = 12;
+    const int OldFinished = 45; // aelteres Gruen und Rot beim Verbinden nicht mehr zeigen (Sekunden)
+    const int CleanHours = 24;  // aeltere Eintraege aus der Datenbank loeschen
+    const int MaxClean = 20, MaxSessions = 200, MaxLine = 1 << 20;
+    static readonly Regex channelRule = new Regex(@"^border-info-[0-9a-f]{32}\z");
+    static readonly Regex idRule = new Regex(@"^[0-9a-f]{16}\z");
+    static readonly Regex hostRule = new Regex(@"^[a-z0-9-]+\.(firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)\z");
+
+    readonly object gate = new object();
+    readonly Dictionary<string, Entry> sessions = new Dictionary<string, Entry>();
+    HttpWebRequest request;
+    int run; // zaehlt hoch, damit ein alter Thread sich beendet
+    DateTime cleared; // Gruen und Rot bis hierhin kommen nach einem Neuverbinden nicht wieder
+    bool newTask, connected;
+    string error = "";
+
+    public static bool Valid(string channel) { return channel != null && channelRule.IsMatch(channel); }
+    public static bool ValidHost(string host) { return host != null && hostRule.IsMatch(host); }
+
+    /// Aus der kopierten Adresse der Firebase-Konsole den Servernamen holen, sonst null
+    public static string HostOf(string text)
+    {
+        Uri u;
+        if (text == null || !Uri.TryCreate(text.Trim(), UriKind.Absolute, out u) || u.Scheme != "https") return null;
+        return ValidHost(u.Host) ? u.Host : null;
+    }
+
+    public static string NewChannel()
+    {
+        var b = new byte[16];
+        using (var r = RandomNumberGenerator.Create()) r.GetBytes(b);
+        return "border-info-" + BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
+    }
+
+    /// Setup-Skript fuer die Cloud-Umgebung. Ein Fehler darf dort den Start der Sitzung nicht verhindern
+    public static string SetupScript(string host, string channel)
+    {
+        return "curl -fsSL https://raw.githubusercontent.com/" + Updater.Repo + "/v" + Updater.Current
+            + "/cloud/border-info.py -o /tmp/border-info.py && python3 /tmp/border-info.py install "
+            + host + " " + channel + " || true\n";
+    }
+
+    public void Start(Config c)
+    {
+        if (c.cloudOn && ValidHost(c.cloudHost) && Valid(c.cloud)) Start(c.cloudHost, c.cloud);
+        else Stop();
+    }
+
+    public void Start(string host, string channel)
+    {
+        int mine = Stop();
+        string url = (TestServer ?? "https://" + host) + "/" + channel;
+        new Thread(delegate() { Listen(url, mine); }) { IsBackground = true }.Start();
+    }
+
+    public int Stop()
+    {
+        HttpWebRequest old;
+        int mine;
+        lock (gate)
+        {
+            mine = ++run;
+            old = request;
+            request = null;
+            sessions.Clear();
+            newTask = connected = false;
+            error = "";
+        }
+        if (old != null) try { old.Abort(); } catch { }
+        return mine;
+    }
+
+    /// Zustand der Verbindung fuer die Einstellungen
+    public string Info
+    {
+        get
+        {
+            lock (gate)
+                return connected ? L.T("cloudOk") : error == "" ? L.T("cloudWait") : L.T("cloudBad") + " " + error;
+        }
+    }
+
+    public List<string> Current()
+    {
+        var list = new List<string>();
+        lock (gate)
+            foreach (string id in new List<string>(sessions.Keys))
+            {
+                Entry e = sessions[id];
+                if (Expired(e)) sessions.Remove(id); else list.Add(e.Status);
+            }
+        return list;
+    }
+
+    /// Hat seit dem letzten Aufruf eine Aufgabe in der Cloud begonnen?
+    public bool TakeNewTask()
+    {
+        lock (gate) { bool b = newTask; newTask = false; return b; }
+    }
+
+    public void ClearFinished() { ClearFinished(DateTime.UtcNow); }
+
+    void ClearFinished(DateTime until)
+    {
+        lock (gate)
+        {
+            if (until > cleared) cleared = until;
+            foreach (string id in new List<string>(sessions.Keys))
+                if (Finished(sessions[id].Status)) sessions.Remove(id);
+        }
+    }
+
+    static bool Finished(string status) { return status == "done" || status == "error"; }
+
+    static bool Expired(Entry e)
+    {
+        TimeSpan age = DateTime.UtcNow - e.Time;
+        return e.Status == "work" ? age.TotalMinutes > WorkMinutes
+            : e.Status == "wait" && age.TotalHours > WaitHours;
+    }
+
+    static HttpWebRequest Request(string url)
+    {
+        ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+        var q = (HttpWebRequest)WebRequest.Create(url);
+        q.UserAgent = "ClaudeRand";
+        q.Timeout = 20000;
+        return q;
+    }
+
+    void Listen(string url, int mine)
+    {
+        int pause = 5;
+        while (true)
+        {
+            HttpWebRequest q = null;
+            string problem = "";
+            try
+            {
+                q = Request(url + ".json");
+                q.Accept = "text/event-stream";
+                q.ReadWriteTimeout = 120000; // Firebase meldet sich auch ohne Neues etwa alle 30 Sekunden
+                lock (gate) { if (run != mine) return; request = q; }
+                using (WebResponse a = q.GetResponse())
+                using (var r = new StreamReader(a.GetResponseStream(), Encoding.UTF8))
+                {
+                    // Eine falsch gehende PC-Uhr darf den Status nicht veralten lassen
+                    DateTime server;
+                    TimeSpan skew = DateTime.TryParse(a.Headers["Date"], CultureInfo.InvariantCulture,
+                        DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out server)
+                        ? DateTime.UtcNow - server : TimeSpan.Zero;
+                    string line, name = "";
+                    while ((line = r.ReadLine()) != null)
+                    {
+                        if (line.StartsWith("event: ", StringComparison.Ordinal)) name = line.Substring(7);
+                        if (!line.StartsWith("data: ", StringComparison.Ordinal) || name == "keep-alive") continue;
+                        // Alles andere, z. B. entzogener Zugriff: neu verbinden und den ganzen Stand holen
+                        if (name != "put" || line.Length > MaxLine) break;
+                        List<Entry> old = Receive(line.Substring(6), skew, mine);
+                        if (old == null) break;
+                        pause = 5;
+                        lock (gate) { if (run != mine) return; connected = true; error = ""; }
+                        if (old.Count > 0) Clean(url, old);
+                    }
+                }
+            }
+            catch (Exception e) { problem = e.GetBaseException().Message; }
+            finally { if (q != null) try { q.Abort(); } catch { } }
+            lock (gate)
+            {
+                if (run != mine) return;
+                connected = false;
+                error = problem;
+            }
+            Thread.Sleep(pause * 1000);
+            pause = Math.Min(pause * 2, 300);
+        }
+    }
+
+    /// Uebernimmt eine Aenderung und gibt laengst veraltete Eintraege zurueck. null: nicht verstanden.
+    /// Es zaehlt nur, was genau passt
+    List<Entry> Receive(string text, TimeSpan skew, int mine)
+    {
+        var m = Store.Json().DeserializeObject(text) as Dictionary<string, object>;
+        object p, data;
+        if (m == null || !m.TryGetValue("path", out p) || !m.TryGetValue("data", out data) || !(p is string)) return null;
+        string path = (string)p;
+        var stale = new List<Entry>();
+        if (path != "/")
+        {
+            string id = path.Substring(1);
+            if (!idRule.IsMatch(id)) return null;
+            Entry e = Parse(id, data, skew);
+            lock (gate)
+            {
+                if (run != mine) return stale;
+                if (e == null) sessions.Remove(id); else Apply(e);
+            }
+            return stale;
+        }
+        // Ganzer Stand, kommt bei jedem Verbinden
+        var all = new List<Entry>();
+        var d = data as Dictionary<string, object>;
+        if (d != null)
+            foreach (var x in d)
+            {
+                Entry e = idRule.IsMatch(x.Key) ? Parse(x.Key, x.Value, skew) : null;
+                if (e == null) continue;
+                all.Add(e);
+                if ((DateTime.UtcNow - e.Time).TotalHours > CleanHours && stale.Count < MaxClean) stale.Add(e);
+            }
+        all.Sort((x, y) => x.Time.CompareTo(y.Time));
+        lock (gate)
+        {
+            if (run != mine) return stale;
+            foreach (string id in new List<string>(sessions.Keys))
+                if (!all.Exists(x => x.Id == id)) sessions.Remove(id);
+            foreach (Entry e in all) Apply(e);
+        }
+        return stale;
+    }
+
+    static Entry Parse(string id, object data, TimeSpan skew)
+    {
+        var d = data as Dictionary<string, object>;
+        object s, t;
+        if (d == null || !d.TryGetValue("s", out s) || !d.TryGetValue("t", out t)) return null;
+        string status = s as string;
+        if (status != "work" && status != "wait" && !Finished(status)) return null;
+        try
+        {
+            return new Entry { Id = id, Status = status, Time = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+                .AddMilliseconds(Convert.ToInt64(t)) + skew };
+        }
+        catch { return null; }
+    }
+
+    /// Nur innerhalb von lock (gate) aufrufen
+    void Apply(Entry e)
+    {
+        Entry old;
+        sessions.TryGetValue(e.Id, out old);
+        if (Expired(e) || (Finished(e.Status)
+            && (e.Time <= cleared || (DateTime.UtcNow - e.Time).TotalSeconds > OldFinished)))
+        {
+            sessions.Remove(e.Id);
+            return;
+        }
+        if (old == null && sessions.Count >= MaxSessions) return;
+        if (e.Status == "work" && (old == null || Finished(old.Status)))
+        {
+            ClearFinished(e.Time);
+            newTask = true;
+        }
+        sessions[e.Id] = e;
+    }
+
+    /// Damit die Datenbank nicht mit alten Sitzungen volllaeuft
+    static void Clean(string url, List<Entry> old)
+    {
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            foreach (Entry e in old)
+                try
+                {
+                    HttpWebRequest q = Request(url + "/" + e.Id + ".json?print=silent");
+                    q.Method = "DELETE";
+                    using (q.GetResponse()) { }
+                }
+                catch { return; } // beim naechsten Verbinden wieder
+        });
     }
 }
 
@@ -1024,6 +1329,9 @@ class Config
     public string language = "auto"; // auto oder ein Kuerzel aus L.Codes
     public int mods = Hotkey.Alt;
     public int key = (int)Keys.C;
+    public string cloud = "";   // geheimer Kanal, bleibt beim Ausschalten erhalten
+    public string cloudHost = ""; // Firebase-Datenbank des Nutzers
+    public bool cloudOn;
 
     static readonly string FilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json");
     static Config current;
@@ -1038,6 +1346,8 @@ class Config
         if (c == null) c = new Config();
         if (Array.IndexOf(L.Codes, c.language) < 0) c.language = "auto";
         if (!Hotkey.Valid(c.mods, (Keys)c.key)) { c.mods = Hotkey.Alt; c.key = (int)Keys.C; }
+        if (!Cloud.Valid(c.cloud)) { c.cloud = ""; c.cloudOn = false; }
+        if (!Cloud.ValidHost(c.cloudHost)) { c.cloudHost = ""; c.cloudOn = false; }
         return c;
     }
 
@@ -1082,6 +1392,18 @@ static class L
         { "keyRule", new[] { "Alt oder Strg+Umschalt mit Buchstabe, Zahl oder F-Taste. Esc bricht ab.\nKeine Reaktion? Dann ist sie schon belegt.", "Alt or Ctrl+Shift with a letter, number or F key. Esc cancels.\nNo reaction? Then it is already in use.", "Alt ou Ctrl+Maj avec une lettre, un chiffre ou une touche F. Échap annule.\nAucune réaction ? Il est déjà utilisé.", "Alt o Ctrl+Maiusc con una lettera, un numero o un tasto F. Esc annulla.\nNessuna reazione? È già in uso.", "Alt o Ctrl+Mayús con una letra, un número o una tecla F. Esc cancela.\n¿No reacciona? Ya está en uso." } },
         { "keyTaken", new[] { "{0} benutzt schon ein anderes Programm.", "{0} is already used by another program.", "{0} est déjà utilisé par un autre programme.", "{0} è già usata da un altro programma.", "{0} ya lo usa otro programa." } },
         { "saveFailed", new[] { "Speichern hat nicht geklappt:", "Saving failed:", "L'enregistrement a échoué :", "Salvataggio non riuscito:", "No se pudo guardar:" } },
+        { "cloud", new[] { "Cloud-Sitzungen", "Cloud sessions", "Sessions cloud", "Sessioni cloud", "Sesiones en la nube" } },
+        { "on", new[] { "An", "On", "Activé", "Attivo", "Activado" } },
+        { "off", new[] { "Aus", "Off", "Désactivé", "Disattivo", "Desactivado" } },
+        { "turnOn", new[] { "Einschalten", "Turn on", "Activer", "Attiva", "Activar" } },
+        { "turnOff", new[] { "Ausschalten", "Turn off", "Désactiver", "Disattiva", "Desactivar" } },
+        { "copySetup", new[] { "Skript kopieren", "Copy script", "Copier le script", "Copia script", "Copiar script" } },
+        { "setupCopied", new[] { "Setup-Skript kopiert. In der Cloud-Umgebung einfügen und dort diese Adresse erlauben:\n{0}", "Setup script copied. Paste it into the cloud environment and allow this address there:\n{0}", "Script copié. Collez-le dans l'environnement cloud et autorisez-y cette adresse :\n{0}", "Script copiato. Incollalo nell'ambiente cloud e consenti lì questo indirizzo:\n{0}", "Script copiado. Pégalo en el entorno en la nube y permite allí esta dirección:\n{0}" } },
+        { "needDatabase", new[] { "Kopiere zuerst die Adresse deiner Firebase-Datenbank (https://…) und schalte dann ein. Anleitung: GitHub-Logo.", "First copy the address of your Firebase database (https://…), then turn this on. Guide: GitHub logo.", "Copiez d'abord l'adresse de votre base Firebase (https://…), puis activez. Guide : logo GitHub.", "Copia prima l'indirizzo del tuo database Firebase (https://…), poi attiva. Guida: logo GitHub.", "Copia primero la dirección de tu base de datos Firebase (https://…) y luego activa. Guía: logo de GitHub." } },
+        { "cloudOk", new[] { "Cloud: verbunden", "Cloud: connected", "Cloud : connecté", "Cloud: connesso", "Nube: conectado" } },
+        { "cloudWait", new[] { "Cloud: verbindet …", "Cloud: connecting …", "Cloud : connexion …", "Cloud: connessione …", "Nube: conectando …" } },
+        { "cloudBad", new[] { "Cloud: keine Verbindung.", "Cloud: no connection.", "Cloud : pas de connexion.", "Cloud: nessuna connessione.", "Nube: sin conexión." } },
+        { "copyFailed", new[] { "Kopieren hat nicht geklappt:", "Copying failed:", "La copie a échoué :", "Copia non riuscita:", "No se pudo copiar:" } },
         { "ctrl", new[] { "Strg", "Ctrl", "Ctrl", "Ctrl", "Ctrl" } },
         { "shift", new[] { "Umschalt", "Shift", "Maj", "Maiusc", "Mayús" } }
     };
@@ -1271,28 +1593,33 @@ class LogoButton : ClaudeButton
 class MenuForm : ClaudeForm
 {
     readonly Hotkey hotkey;
+    readonly Cloud cloud;
     readonly Action<Updater.Release> found;
-    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), hint = new Label();
+    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), cloudLabel = new Label(), hint = new Label();
     readonly ClaudeButton check = new ClaudeButton(true), settings = new ClaudeButton(false),
-        language = new ClaudeButton(false), keys = new ClaudeButton(false), back = new ClaudeButton(false);
+        language = new ClaudeButton(false), keys = new ClaudeButton(false), cloudButton = new ClaudeButton(false), back = new ClaudeButton(false);
     readonly LogoButton logo = new LogoButton();
-    string status = "", problem = "";
+    string status = "", problem = ""; // problem: Meldung in den Einstellungen
+    readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer { Interval = 1000 };
     bool inSettings, checking, recording, closing;
 
-    public MenuForm(Hotkey h, Action<Updater.Release> onFound) : base(370, 240)
+    public MenuForm(Hotkey h, Cloud c, Action<Updater.Release> onFound) : base(370, 280)
     {
         hotkey = h;
+        cloud = c;
         found = onFound;
-        check.Bounds = Box(16, 122, 338, 36);
+        check.Bounds = Box(16, 142, 338, 36);
         languageLabel.Bounds = Box(16, 52, 150, 32);
         language.Bounds = Box(170, 52, 184, 32);
         hotkeyLabel.Bounds = Box(16, 92, 150, 32);
         keys.Bounds = Box(170, 92, 184, 32);
-        hint.Bounds = Box(16, 132, 338, 58);
-        logo.Bounds = Box(16, 194, 32, 32);
-        settings.Bounds = back.Bounds = Box(214, 194, 140, 32);
-        language.OrangeHover = keys.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
-        languageLabel.TextAlign = hotkeyLabel.TextAlign = ContentAlignment.MiddleLeft;
+        cloudLabel.Bounds = Box(16, 132, 150, 32);
+        cloudButton.Bounds = Box(170, 132, 184, 32);
+        hint.Bounds = Box(16, 172, 338, 58);
+        logo.Bounds = Box(16, 234, 32, 32);
+        settings.Bounds = back.Bounds = Box(214, 234, 140, 32);
+        language.OrangeHover = keys.OrangeHover = cloudButton.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
+        languageLabel.TextAlign = hotkeyLabel.TextAlign = cloudLabel.TextAlign = ContentAlignment.MiddleLeft;
 
         check.Click += delegate { Check(); };
         logo.Click += delegate { OpenGitHub(); };
@@ -1300,7 +1627,10 @@ class MenuForm : ClaudeForm
         back.Click += delegate { Switch(false); };
         language.Click += delegate { ChooseLanguage(); };
         keys.Click += delegate { if (recording) StopRecording(); else Record(); };
-        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, hint, logo, settings, back });
+        cloudButton.Click += delegate { ChooseCloud(); };
+        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, cloudLabel, cloudButton, hint, logo, settings, back });
+        refresh.Tick += delegate { if (inSettings) Fill(); }; // Verbindung zur Cloud
+        refresh.Start();
         Switch(false);
     }
 
@@ -1310,7 +1640,7 @@ class MenuForm : ClaudeForm
         inSettings = toSettings;
         problem = "";
         info.Visible = check.Visible = settings.Visible = !inSettings;
-        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = hint.Visible = back.Visible = inSettings;
+        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = cloudLabel.Visible = cloudButton.Visible = hint.Visible = back.Visible = inSettings;
         ActiveControl = inSettings ? back : check;
         Fill();
     }
@@ -1329,7 +1659,10 @@ class MenuForm : ClaudeForm
         language.Text = i < 0 ? L.T("auto") : L.Names[i];
         hotkeyLabel.Text = L.T("hotkey");
         keys.Text = recording ? L.T("press") : Hotkey.Name(Config.Current.mods, Config.Current.key);
-        hint.Text = problem != "" ? problem : recording ? L.T("keyRule") : "";
+        cloudLabel.Text = L.T("cloud");
+        cloudButton.Text = L.T(Config.Current.cloudOn ? "on" : "off");
+        hint.Text = problem != "" ? problem : recording ? L.T("keyRule")
+            : Config.Current.cloudOn ? cloud.Info : "";
     }
 
     void Check()
@@ -1373,15 +1706,58 @@ class MenuForm : ClaudeForm
 
     void AddLanguage(ContextMenuStrip menu, string code, string name)
     {
-        var item = new ToolStripMenuItem(name) { AutoSize = false, Size = new Size(language.Width - 4, language.Height) };
-        if (code == Config.Current.language) item.Font = new Font(Font, FontStyle.Bold);
-        item.Click += delegate
+        ToolStripMenuItem item = AddItem(menu, name, delegate
         {
             Config.Current.language = code;
             status = "";
             Save();
-        };
+        });
+        if (code == Config.Current.language) item.Font = new Font(Font, FontStyle.Bold);
+    }
+
+    void ChooseCloud()
+    {
+        if (recording) StopRecording();
+        var menu = new ContextMenuStrip { ShowImageMargin = false, Font = Font, Renderer = new MenuRenderer() };
+        if (Config.Current.cloudOn)
+        {
+            AddItem(menu, L.T("copySetup"), CopySetup);
+            AddItem(menu, L.T("turnOff"), delegate { SetCloud(false); });
+        }
+        else AddItem(menu, L.T("turnOn"), delegate { SetCloud(true); if (problem == "") CopySetup(); });
+        menu.Closed += delegate { BeginInvoke(new Action(menu.Dispose)); };
+        menu.Show(cloudButton, 0, cloudButton.Height);
+    }
+
+    void SetCloud(bool on)
+    {
+        if (on)
+        {
+            // Die Adresse kommt aus der Zwischenablage, eine frueher benutzte gilt weiter
+            string host = null;
+            try { host = Cloud.HostOf(Clipboard.GetText()); } catch { }
+            if (host != null) Config.Current.cloudHost = host;
+            if (Config.Current.cloudHost == "") { problem = L.T("needDatabase"); Fill(); return; }
+            if (Config.Current.cloud == "") Config.Current.cloud = Cloud.NewChannel();
+        }
+        Config.Current.cloudOn = on;
+        Save();
+        cloud.Start(Config.Current);
+    }
+
+    void CopySetup()
+    {
+        try { Clipboard.SetText(Cloud.SetupScript(Config.Current.cloudHost, Config.Current.cloud)); problem = L.T("setupCopied", Config.Current.cloudHost); }
+        catch (Exception x) { problem = L.T("copyFailed") + " " + x.GetBaseException().Message; }
+        Fill();
+    }
+
+    ToolStripMenuItem AddItem(ContextMenuStrip menu, string name, Action click)
+    {
+        var item = new ToolStripMenuItem(name) { AutoSize = false, Size = new Size(language.Width - 4, language.Height) };
+        item.Click += delegate { click(); };
         menu.Items.Add(item);
+        return item;
     }
 
     void Save()
@@ -1443,6 +1819,7 @@ class MenuForm : ClaudeForm
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         closing = true;
+        refresh.Stop();
         if (recording) StopRecording();
         base.OnFormClosing(e);
     }

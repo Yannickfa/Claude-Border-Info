@@ -1,0 +1,14 @@
+{
+  "rules": {
+    "$channel": {
+      ".read": "$channel.length === 44 && $channel.beginsWith('border-info-')",
+      "$session": {
+        ".write": "$channel.length === 44 && $channel.beginsWith('border-info-') && $session.length === 16",
+        ".validate": "newData.hasChildren(['s', 't'])",
+        "s": { ".validate": "newData.val() === 'work' || newData.val() === 'wait' || newData.val() === 'done' || newData.val() === 'error'" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

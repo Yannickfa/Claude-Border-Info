@@ -1,0 +1,58 @@
+name: Windows-Build
+on:
+  pull_request:
+  # Von Hand gestartet: nach bestandener Pruefung zusaetzlich das Release anlegen
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: Text fuer das Release
+        required: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bauen
+        shell: powershell
+        run: .\build.ps1
+      - name: Installieren und Menue pruefen
+        shell: powershell
+        run: .\.github\test-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder
+          path: bilder
+      - name: Pruefsumme
+        shell: powershell
+        run: (Get-FileHash dist\ClaudeRand.exe -Algorithm SHA256).Hash.ToLower()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeRand
+          path: dist/ClaudeRand.exe
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClaudeRand
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          v=$(sed -n 's/^\[assembly: AssemblyInformationalVersion("\([0-9A-Za-z.-]*\)").*/\1/p' ClaudeRand.cs)
+          test -n "$v"
+          pre=; case "$v" in *-*) pre=--prerelease ;; esac
+          printf '%s\n\nSHA-256 von `ClaudeRand.exe`:\n`%s`\n' "$NOTES" "$(sha256sum ClaudeRand.exe | cut -d' ' -f1)" > notes.md
+          gh release create "v$v" ClaudeRand.exe --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre

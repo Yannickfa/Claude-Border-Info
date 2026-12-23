@@ -37,11 +37,53 @@ Ohne Fenster: `ClaudeRand.exe /install` bzw. `ClaudeRand.exe /uninstall`, jeweil
 
 - nach Updates suchen
 - über das GitHub-Logo dieses Repo öffnen
-- in den **Einstellungen** die Sprache und die Tastenkombination ändern
+- in den **Einstellungen** die Sprache und die Tastenkombination ändern und [Cloud-Sitzungen](#cloud-sitzungen) einschalten
 
 Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache von Windows, bei anderen Sprachen Englisch. Das Setup ist nur auf Deutsch.
 
 Die Tastenkombination gilt in ganz Windows, andere Programme bekommen sie dann nicht mehr. Ist sie schon belegt, öffnet ein Doppelklick auf `%USERPROFILE%\.claude-rand\ClaudeRand.exe` das Menü.
+
+### Cloud-Sitzungen
+
+Ab Version 1.1.0 zeigt der Rand auf Wunsch auch Claude-Code-Sitzungen, die in der Cloud laufen. Voreingestellt ist das aus. Einmal einrichten:
+
+**Datenbank anlegen** (kostenlos, einmalig)
+
+1. Auf [console.firebase.google.com](https://console.firebase.google.com) ein Projekt anlegen. Google Analytics brauchst du nicht.
+2. Im Projekt die **Realtime Database** öffnen (nicht Firestore), eine Datenbank erstellen und den gesperrten Modus wählen.
+3. Im Reiter **Regeln** alles durch den folgenden Text ersetzen und veröffentlichen:
+
+```json
+{
+  "rules": {
+    "$channel": {
+      ".read": "$channel.length === 44 && $channel.beginsWith('border-info-')",
+      "$session": {
+        ".write": "$channel.length === 44 && $channel.beginsWith('border-info-') && $session.length === 16",
+        ".validate": "newData.hasChildren(['s', 't'])",
+        "s": { ".validate": "newData.val() === 'work' || newData.val() === 'wait' || newData.val() === 'done' || newData.val() === 'error'" },
+        "t": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
+```
+
+4. Im Reiter **Daten** die Adresse der Datenbank kopieren (`https://….firebasedatabase.app` oder `https://….firebaseio.com`).
+
+**Einschalten**
+
+1. Mit der kopierten Adresse in der Zwischenablage: **Alt + C > Einstellungen > Cloud-Sitzungen > Einschalten**. Danach liegt das Setup-Skript in der Zwischenablage und darunter steht die Adresse, die du gleich brauchst.
+2. In der Claude-App die Einstellungen der Cloud-Umgebung öffnen und das Skript bei **Setup script** einfügen. Steht dort schon eines, die Zeile darunter ergänzen.
+3. Dort unter **Network access** bei **Allowed domains** die Adresse der Datenbank ohne `https://` ergänzen.
+4. Eine **neue** Cloud-Sitzung starten. Schon laufende Sitzungen melden sich nicht.
+
+Das gilt für alle Repos, die diese Cloud-Umgebung benutzen. Bei mehreren Umgebungen das Skript in jede einfügen. Ob der PC mit der Datenbank verbunden ist, steht unten in den Einstellungen.
+
+Cloud-Sitzungen erreichen deinen PC nicht direkt, deshalb läuft ihr Status über deine eigene Datenbank bei Google: nur „arbeitet“, „wartet“, „fertig“ oder „Fehler“, die Uhrzeit und eine gehashte Sitzungskennung, keine Chat-Inhalte. Der Kanalname im Setup-Skript ist geheim: Wer ihn und die Adresse kennt, kann den Status mitlesen oder fälschen. Veröffentliche ihn nicht.
+
+Ausschalten: am PC im selben Menü auf **Ausschalten**. Damit auch die Cloud nichts mehr sendet, die Zeile aus dem Setup-Skript der Umgebung löschen.
 
 ### Updates
 
@@ -50,7 +92,7 @@ Etwa eine Minute nach dem Start mit Windows und danach jede Stunde schaut Claude
 - **Installieren** lädt die neue Version herunter, prüft ihre SHA-256-Prüfsumme und ersetzt damit direkt die installierte Datei. Klappt das nicht, bleibt die alte Version.
 - **Jetzt nicht** schließt das Fenster. Nach dieser Version wird erst beim nächsten Start wieder gefragt.
 
-Dabei werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
+Bei der Update-Suche werden keine Daten über dich gesendet, GitHub sieht nur wie bei jedem Aufruf deine IP-Adresse. Ohne Internet versucht es Claude Border Info alle 10 Minuten erneut. Sofort suchen: im Menü auf **Nach Updates suchen** oder `ClaudeRand.exe /update`. Von Hand aktualisieren: die neue Datei herunterladen und starten.
 
 Die Version 1.0.0 Beta 1 kann das noch nicht und muss einmal von Hand aktualisiert werden.
 
@@ -85,8 +127,10 @@ Farben und Breite stehen in `ClaudeRand.cs` in der Klasse `Watcher`: `Orange`, `
 
 ### Neue Version veröffentlichen
 
-1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.0.5`, und bauen.
-2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.0.5`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen.
+1. In `ClaudeRand.cs` die Nummer bei `AssemblyInformationalVersion` erhöhen, z. B. `1.1.1`, und bauen.
+2. Auf GitHub ein Release mit demselben Tag und einem `v` davor anlegen (`v1.1.1`) und `dist\ClaudeRand.exe` unter genau diesem Namen anhängen. Das Setup-Skript für die Cloud lädt `cloud/border-info.py` von genau diesem Tag.
+
+Oder auf GitHub unter **Actions > Windows-Build > Run workflow** den Text für das Release eingeben: Dann baut und prüft GitHub die Version aus `main` und legt das Release selbst an.
 
 Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas werden nur angeboten, wenn man selbst eine Beta benutzt.
 
@@ -94,6 +138,7 @@ Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas we
 
 - Nur Claude-Code-Sitzungen melden ihren Status, normale Chats nicht.
 - Nach dem Klick auf „Erlauben" bleibt der Rand gelb, bis der erlaubte Befehl fertig ist.
+- Cloud-Sitzungen: Meldet sich eine Sitzung 30 Minuten lang nicht, gilt sie nicht mehr als arbeitend.
 - Spiele im exklusiven Vollbild können den Rand überdecken.
 
 ## Wo was liegt
@@ -101,4 +146,5 @@ Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas we
 - Programm und Statusdateien: `%USERPROFILE%\.claude-rand` (die Statusdateien enthalten keine Chat-Inhalte)
 - Einstellungen: `%USERPROFILE%\.claude-rand\settings.json`
 - Hooks: `%USERPROFILE%\.claude\settings.json` (vor jeder Änderung wird daneben eine `.bak`-Kopie angelegt)
+- In der Cloud: `~/.claude/border-info` und Hooks in `~/.claude/settings.json` des Containers
 - Autostart: Verknüpfung `ClaudeRand` im Windows-Autostart-Ordner
