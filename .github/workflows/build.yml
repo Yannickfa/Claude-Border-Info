@@ -1,0 +1,31 @@
+name: Windows-Build
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bauen
+        shell: powershell
+        run: .\build.ps1
+      - name: Installieren und Menue pruefen
+        shell: powershell
+        run: .\.github\test-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder
+          path: bilder
+      - name: Pruefsumme
+        shell: powershell
+        run: (Get-FileHash dist\ClaudeRand.exe -Algorithm SHA256).Hash.ToLower()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeRand
+          path: dist/ClaudeRand.exe
+          if-no-files-found: error
