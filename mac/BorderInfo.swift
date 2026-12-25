@@ -65,6 +65,9 @@ enum Main {
             case "--uninstall": try Setup.uninstall(); exit(0)
             case "--updated": try Setup.install(updatedBy: args.count > 1 ? Int32(args[1]) ?? 0 : 0); exit(0)
             case "--update": try checkNow(); exit(0)
+            case "--screens" where Program.test && args.count == 4: // nur zum Pruefen der Auswahl
+                print(Screens.toggle(args[1], args[2].components(separatedBy: ","), args[3]))
+                exit(0)
             default: throw Problem(L.t("unknownOption", args[0]))
             }
         } catch {
@@ -842,15 +845,46 @@ enum Screens {
         return CFUUIDCreateString(nil, u) as String
     }
 
-    /// Platz des gewaehlten Bildschirms in der Liste. nil: alle, oder er ist gerade nicht angeschlossen
-    static func chosen() -> Int? {
-        Config.current.screen == "" ? nil : NSScreen.screens.firstIndex { id($0) == Config.current.screen }
+    private static func split(_ stored: String) -> [String] { stored.split(separator: ",").map(String.init) }
+    private static var connected: [String] { NSScreen.screens.map(id) }
+
+    /// Die gewaehlten unter den angeschlossenen Bildschirmen.
+    /// Ist keiner davon da, dann alle, damit keine Rueckfrage von Claude untergeht
+    private static func chosen(_ stored: String, _ connected: [String]) -> [String] {
+        let names = split(stored), on = connected.filter(names.contains)
+        return on.isEmpty ? connected : on
     }
 
-    /// Fehlt der gewaehlte Bildschirm, dann alle, damit keine Rueckfrage von Claude untergeht
+    /// Setzt oder entfernt einen Haken und liefert die neue Auswahl fuer die Einstellungen.
+    /// device leer: alle. Der letzte Haken bleibt, nicht angeschlossene Bildschirme bleiben gemerkt
+    static func toggle(_ stored: String, _ connected: [String], _ device: String) -> String {
+        if device == "" { return "" }
+        var on = chosen(stored, connected)
+        if !connected.contains(device) || on == [device] { return stored }
+        if let i = on.firstIndex(of: device) { on.remove(at: i) } else { on.append(device) }
+        if on.count == connected.count { return "" }
+        return (split(stored).filter { !connected.contains($0) } + connected.filter(on.contains)).joined(separator: ",")
+    }
+
+    static func toggle(_ device: String) {
+        Config.current.screen = toggle(Config.current.screen, connected, device)
+    }
+
+    /// Kennungen der Bildschirme mit Haken
+    static func marked() -> [String] { chosen(Config.current.screen, connected) }
+
+    /// Diese Bildschirme zeigen den Rand
     static func active() -> [NSScreen] {
-        let all = NSScreen.screens
-        return chosen().map { [all[$0]] } ?? all
+        let on = marked()
+        return NSScreen.screens.filter { on.contains(id($0)) }
+    }
+
+    /// Text auf dem Knopf: alle, "Bildschirm 2" oder "1, 3"
+    static func text() -> String {
+        let all = connected, on = marked()
+        if on.count == all.count { return L.t("allScreens") }
+        let numbers = all.indices.filter { on.contains(all[$0]) }.map { String($0 + 1) }
+        return numbers.count == 1 ? L.t("screenNo", numbers[0]) : numbers.joined(separator: ", ")
     }
 }
 
@@ -1310,7 +1344,7 @@ struct Config {
     var language = "auto" // auto oder ein Kuerzel aus L.codes
     var mods = Hotkey.ctrl | Hotkey.option
     var key = "C"
-    var screen = ""       // Kennung des Bildschirms mit dem Rand, leer: alle
+    var screen = ""       // Kennungen der Bildschirme mit dem Rand, mit Komma getrennt, leer: alle
     var cloud = ""        // geheimer Kanal, bleibt beim Ausschalten erhalten
     var cloudHost = ""    // Firebase-Datenbank des Nutzers
     var cloudOn = false
@@ -1380,7 +1414,7 @@ enum L {
         "turnOn": ["Einschalten", "Turn on", "Activer", "Attiva", "Activar"],
         "turnOff": ["Ausschalten", "Turn off", "Désactiver", "Disattiva", "Desactivar"],
         "copySetup": ["Skript kopieren", "Copy script", "Copier le script", "Copia script", "Copiar script"],
-        "setupCopied": ["Setup-Skript kopiert. In der Cloud-Umgebung einfügen und dort diese Adresse erlauben:\n{0}", "Setup script copied. Paste it into the cloud environment and allow this address there:\n{0}", "Script copié. Collez-le dans l'environnement cloud et autorisez-y cette adresse :\n{0}", "Script copiato. Incollalo nell'ambiente cloud e consenti lì questo indirizzo:\n{0}", "Script copiado. Pégalo en el entorno en la nube y permite allí esta dirección:\n{0}"],
+        "setupCopied": ["Skript kopiert. In der Cloud-Umgebung ganz unten einfügen und diese Adresse erlauben:\n{0}", "Script copied. Paste it at the very end in the cloud environment and allow this address:\n{0}", "Script copié. Collez-le tout en bas dans l'environnement cloud et autorisez cette adresse :\n{0}", "Script copiato. Incollalo in fondo nell'ambiente cloud e consenti questo indirizzo:\n{0}", "Script copiado. Pégalo al final en el entorno en la nube y permite esta dirección:\n{0}"],
         "needDatabase": ["Füge zuerst unten den Link deiner Firebase-Datenbank ein. Anleitung: GitHub-Logo.", "First paste the link of your Firebase database below. Guide: GitHub logo.", "Collez d'abord ci-dessous le lien de votre base Firebase. Guide : logo GitHub.", "Incolla prima qui sotto il link del tuo database Firebase. Guida: logo GitHub.", "Pega primero abajo el enlace de tu base de datos Firebase. Guía: logo de GitHub."],
         "link": ["Link der Firebase-Datenbank", "Firebase database link", "Lien de la base Firebase", "Link del database Firebase", "Enlace de la base de datos Firebase"],
         "save": ["Speichern", "Save", "Enregistrer", "Salva", "Guardar"],
@@ -1806,7 +1840,7 @@ final class MenuPanel: ClaudePanel {
         for (l, k) in zip(labels, ["language", "hotkey", "screen", "cloud", "link"]) { l.stringValue = L.t(k) }
         language.title = L.codes.firstIndex(of: c.language).map { L.names[$0] } ?? L.t("auto")
         keys.title = recording ? L.t("press") : Hotkey.name(c.mods, c.key)
-        screenButton.title = Screens.chosen().map { L.t("screenNo", String($0 + 1)) } ?? L.t("allScreens")
+        screenButton.title = Screens.text()
         preview.title = L.t("preview")
         cloudButton.title = L.t(c.cloudOn ? "on" : "off")
         saveButton.title = L.t("save")
@@ -1857,14 +1891,23 @@ final class MenuPanel: ClaudePanel {
         }, language)
     }
 
+    /// Liste mit Haken. Nach jedem Klick geht sie wieder auf, damit man mehrere waehlen kann
     private func chooseScreen() {
-        let chosen = Screens.chosen()
-        func item(_ id: String, _ name: String, _ on: Bool) -> ActionItem {
-            ActionItem(name, chosen: on) { [weak self] in Config.current.screen = id; self?.save() }
-        }
-        popUp([item("", L.t("allScreens"), chosen == nil)] + NSScreen.screens.enumerated().map { i, s in
-            item(Screens.id(s), L.t("screenNo", String(i + 1)) + " (" + s.localizedName + ")", i == chosen)
-        }, screenButton)
+        var clicked: Bool
+        repeat {
+            clicked = false
+            func item(_ id: String, _ name: String, _ on: Bool) -> ActionItem {
+                ActionItem(name, chosen: on) { [weak self] in
+                    clicked = true
+                    Screens.toggle(id)
+                    self?.save()
+                }
+            }
+            let all = NSScreen.screens, on = Screens.marked()
+            popUp([item("", L.t("allScreens"), on.count == all.count)] + all.enumerated().map { i, s in
+                item(Screens.id(s), L.t("screenNo", String(i + 1)) + " (" + s.localizedName + ")", on.contains(Screens.id(s)))
+            }, screenButton)
+        } while clicked && !closed
     }
 
     private func chooseCloud() {

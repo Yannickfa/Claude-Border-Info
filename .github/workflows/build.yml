@@ -1,4 +1,4 @@
-name: Windows-Build
+name: Build
 on:
   pull_request:
   # Von Hand gestartet: nach bestandener Pruefung zusaetzlich das Release anlegen
@@ -7,6 +7,11 @@ on:
       notes:
         description: Text fuer das Release
         required: true
+      mac:
+        description: Mac-Rechner (nur macos-15-intel ist ein Intel-Mac, die anderen sind manchmal lange belegt)
+        type: choice
+        options: [macos-15-intel, macos-15, macos-latest]
+        default: macos-15-intel
 permissions:
   contents: read
 jobs:
@@ -41,10 +46,35 @@ jobs:
           name: BorderInfo
           path: dist/BorderInfo.exe
           if-no-files-found: error
+  mac:
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bauen
+        run: mac/build.sh
+      - name: Echte Claude-App laden
+        continue-on-error: true
+        run: brew install --cask claude
+      - name: Pruefen
+        run: python3 .github/test-mac.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder-mac
+          path: bilder-mac
+      - name: Pruefsumme
+        run: shasum -a 256 dist/ClaudeBorderInfo-mac.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ClaudeBorderInfo-mac
+          path: dist/ClaudeBorderInfo-mac.zip
+          if-no-files-found: error
 
   release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [build, cloud]
+    needs: [build, cloud, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,6 +83,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: BorderInfo
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClaudeBorderInfo-mac
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,7 +94,10 @@ jobs:
           v=$(sed -n 's/^\[assembly: AssemblyInformationalVersion("\([0-9A-Za-z.-]*\)").*/\1/p' ClaudeRand.cs)
           test -n "$v"
           pre=; case "$v" in *-*) pre=--prerelease ;; esac
-          printf '%s\n\nSHA-256 von `BorderInfo.exe`:\n`%s`\n' "$NOTES" "$(sha256sum BorderInfo.exe | cut -d' ' -f1)" > notes.md
+          printf '%s\n' "$NOTES" > notes.md
+          for f in BorderInfo.exe ClaudeBorderInfo-mac.zip; do
+            printf '\nSHA-256 von `%s`:\n`%s`\n' "$f" "$(sha256sum "$f" | cut -d' ' -f1)" >> notes.md
+          done
           # Bis 1.2.2 hiess die Datei ClaudeRand.exe, diese Versionen finden Updates nur unter dem alten Namen
           cp BorderInfo.exe ClaudeRand.exe
-          gh release create "v$v" BorderInfo.exe "ClaudeRand.exe#ClaudeRand.exe (nur für Updates von 1.2.2 und älter)" --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre
+          gh release create "v$v" BorderInfo.exe ClaudeBorderInfo-mac.zip "ClaudeRand.exe#ClaudeRand.exe (nur für Updates von 1.2.2 und älter)" --target "$GITHUB_SHA" --title "Claude Border Info $v" --notes-file notes.md $pre

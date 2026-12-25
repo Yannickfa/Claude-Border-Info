@@ -2,7 +2,8 @@
 """Nur fuer GitHub Actions: prueft die gebaute Mac-App auf dem Wegwerf-Rechner. Bilder landen in bilder-mac."""
 import hashlib, http.server, json, os, plistlib, re, shutil, subprocess, sys, threading, time
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 TMP = os.path.realpath(os.environ.get("RUNNER_TEMP", "/tmp")) + "/border-test"
 SHOTS = ROOT + "/bilder-mac"
 APP = "Claude Border Info.app"
@@ -28,7 +29,10 @@ def check(ok, what):
 
 
 def run(*args, stdin=None):
-    r = subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=120)
+    try:
+        r = subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return -1, "", "Zeit abgelaufen: " + args[0]
     return r.returncode, r.stdout, r.stderr
 
 
@@ -74,14 +78,14 @@ def stop(exe):
     wait("beendet", lambda: not pids(exe))
 
 
-run("swiftc", "-swift-version", "5", ROOT + "/mac-helper.swift", "-o", TMP + "/helper")
+run("swiftc", "-swift-version", "5", HERE + "/mac-helper.swift", "-o", TMP + "/helper")
 print("INFO Bildschirme:", helper("screens"))
 
 # ---- Aufbau
 archs = run("lipo", "-archs", DIST + EXE)[1].split()
 check(sorted(archs) == ["arm64", "x86_64"], "beide Architekturen")
 check(run("codesign", "--verify", "--deep", "--strict", DIST)[0] == 0, "Signatur")
-version = re.search(r"VERSION:-(.*?)}", read(ROOT + "/build.sh"))[1]
+version = re.search(r'InformationalVersion\("(.*?)"', read(ROOT + "/ClaudeRand.cs"))[1]
 with open(DIST + "/Contents/Info.plist", "rb") as f:
     check(plistlib.load(f)["CFBundleShortVersionString"] == version, "Version " + version)
 
@@ -112,6 +116,12 @@ check(os.stat(settings).st_mode & 0o777 == 0o640, "Dateirechte bleiben")
 before = read(settings)
 check(run(DIST + EXE, "--install", *T)[0] == 0 and read(settings) == before, "zweimal installieren aendert nichts")
 check(run("plutil", "-lint", home + "/Library/LaunchAgents/io.github.yannickfa.claude-border-info.plist")[0] == 0, "Autostart-Datei")
+
+# ---- Auswahl der Bildschirme, mit drei gedachten (dieselben Faelle wie in test-windows.ps1)
+for stored, clicked, expected in [("", "D2", "D1,D3"), ("D1,D3", "D1", "D3"), ("D3", "D3", "D3"), ("D3", "D1", "D1,D3"), ("D1,D3", "D2", ""),
+                                  ("D3", "", ""), ("D9", "D1", "D9,D2,D3"), ("D2,D9", "D1", "D9,D1,D2")]:
+    r = run(DIST + EXE, "--screens", stored, "D1,D2,D3", clicked, *T)
+    check(r[:2] == (0, expected + "\n"), "Auswahl '%s', Klick auf '%s': %r" % (stored, clicked, r))
 
 # ---- Hooks, genau so aufgerufen wie von Claude Code
 stop(installed + EXE)  # der laufende Rand wuerde ohne Claude den Status loeschen
@@ -274,10 +284,11 @@ if claude:
         p = plistlib.load(f)
     print("INFO Claude", p["CFBundleShortVersionString"])
     check(p["CFBundleIdentifier"] == "com.anthropic.claudefordesktop", "Kennung der Claude-App")
-    print("INFO Claude Code in der App:", run("sh", "-c", "grep -aoE '.{0,60}claude\\.app/Contents/MacOS.{0,40}|claude-code[a-z-]*' "
-          "/Applications/Claude.app/Contents/Resources/app.asar | sort | uniq -c | sort -rn | head -20")[1])
+    # Sonst wartet macOS auf eine Bestaetigung, und Claude gilt schon als gestartet, ist aber nicht zu sehen
+    run("xattr", "-dr", "com.apple.quarantine", "/Applications/Claude.app")
     run("open", "-a", "/Applications/Claude.app")
-    time.sleep(12)
+    wait("Claude zeigt ein Fenster", lambda: any(int(l.split()[4]) > 200 for l in helper("windows", "Claude").splitlines()), 60)
+    time.sleep(3)
     claude = bool(run("pgrep", "-x", "Claude")[1])
 print("INFO Claude laeuft:", claude)
 shot("0-start")
@@ -389,6 +400,22 @@ wait("Vorschau zeigt den Rand", lambda: border() == "orange", 3)
 shot("4-vorschau")
 check(menu(), "Menue bleibt dabei offen")
 wait("Vorschau verschwindet", lambda: border() is None, 6)
+
+before = len(windows())  # auch das Symbol in der Menueleiste kann ein Fenster sein
+click(175, 168)  # Liste der Bildschirme: Der Rechner hat nur einen, sein Haken bleibt
+shot("4b-bildschirme")
+helper("key", 125)
+helper("key", 125)
+helper("key", 36)
+time.sleep(0.7)
+shot("4c-letzter-haken")
+check(conf().get("screen") == "", "der letzte Haken bleibt")
+print("INFO Fenster:", before, windows())
+check(len(windows()) > before, "die Liste geht nach dem Klick wieder auf")
+helper("key", 53)
+time.sleep(0.7)
+print("INFO Fenster:", windows())
+check(menu() and menu()[4] == 416 and len(windows()) == before, "Esc schliesst nur die Liste")
 
 click(262, 128)  # neue Tastenkombination aufnehmen
 shot("5-tasten")
