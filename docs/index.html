@@ -151,15 +151,18 @@ summary { padding:17px 4px; font-weight:600; cursor:pointer; list-style:none; di
 summary::after { content:""; flex:none; width:8px; height:8px; margin:7px 6px 0; border:solid var(--gray); border-width:0 2px 2px 0; transform:rotate(45deg); } [open] > summary::after { transform:rotate(225deg); margin-top:11px; }
 summary:hover { color:var(--clay); } details p { padding:0 4px 20px; max-width:40em; color:var(--gray); }
 .end { text-align:center; } .end .panel { max-width:940px; margin:0 auto 44px; padding:44px 0; } .end .scr { width:min(420px,72%); }
+.friend { max-width:940px; margin:72px auto 0; padding:28px 32px; display:flex; align-items:center; gap:32px; border-radius:26px; background:var(--soft); text-align:left; transition:transform .35s,box-shadow .35s; } .friend:hover { transform:translateY(-3px); box-shadow:0 22px 36px -26px #0008; }
+.friend > svg { width:132px; height:35px; flex:none; } .friend > div { flex:1; } .friend h3 { margin:0; font-size:18px; font-weight:600; line-height:1.35; } .friend p { margin-top:3px; color:var(--gray); font-size:15px; text-wrap:pretty; } .friend .btn { flex:none; }
+.by { display:inline-block; vertical-align:-3px; margin-left:3px; color:var(--ink); transition:opacity .2s; } .by svg { display:block; width:60px; height:16px; } .by:hover { opacity:.7; }
 footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); font-size:14px; } footer > div { max-width:1200px; margin:auto; padding:28px 20px 40px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px; }
 /* Beim Scrollen einblenden. Die Klassen setzt nur das Skript, ohne Skript ist alles sichtbar */
 .wait { opacity:0; } .rise { animation:rise .6s cubic-bezier(.2,.7,.3,1) backwards; } @keyframes rise { from { opacity:0; transform:translateY(18px); } }
 @media print { .wait { opacity:1; } }
 @media (max-width:900px) { .nav nav { display:none; } .nav .lang { margin-left:auto; } .grid3 { grid-template-columns:1fr 1fr; } .claim { border:0; padding:0; width:100%; } }
 @media (max-width:640px) { .grid3,.grid2,.steps,.small,.source { grid-template-columns:minmax(0,1fr); } .nav > div { gap:8px; } .sec { padding-top:88px; }
-  .big { aspect-ratio:auto; padding:24px 0 54px; } html[data-os=mac] .big { padding:44px 0 70px; } .cam { width:26%; } .mbar .opt { display:none; } .foot { height:44px; } .foot .on-win { height:36px; } .foot .on-win + .on-win { top:34px; } html[data-os=mac] .device { transform:translateY(13px); } .device::before { filter:blur(34px); } .picks { margin-top:40px; } .big .win, html[data-os=mac] .big .win { width:88%; margin:0; font-size:15px; } .say .mini { margin:10px 0 0; display:table; } .seg label > span { padding:6px 11px; } .wide .panel { min-height:350px; } }
+  .friend { flex-direction:column; text-align:center; gap:18px; padding:28px 22px; } .big { aspect-ratio:auto; padding:24px 0 54px; } html[data-os=mac] .big { padding:44px 0 70px; } .cam { width:26%; } .mbar .opt { display:none; } .foot { height:44px; } .foot .on-win { height:36px; } .foot .on-win + .on-win { top:34px; } html[data-os=mac] .device { transform:translateY(13px); } .device::before { filter:blur(34px); } .picks { margin-top:40px; } .big .win, html[data-os=mac] .big .win { width:88%; margin:0; font-size:15px; } .say .mini { margin:10px 0 0; display:table; } .seg label > span { padding:6px 11px; } .wide .panel { min-height:350px; } }
 @media (max-width:350px) { .brand span { display:none; } }
-@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .scr[data-state=work]::after, [data-state=work] > .cam::before { animation:none; } *, ::before, ::after { transition:none !important; } .btn:hover, .card:hover .panel { transform:none; } }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .scr[data-state=work]::after, [data-state=work] > .cam::before { animation:none; } *, ::before, ::after { transition:none !important; } .btn:hover, .friend:hover, .card:hover .panel { transform:none; } }
 </style>
 </head>
 <body>
@@ -169,6 +172,7 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
 <symbol id="hills" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice"><path fill="var(--a)" d="M0 0h1200v700H0z"/><circle fill="var(--b)" cx="850" cy="230" r="85"/><path fill="var(--c)" d="M0 430C220 300 380 330 600 420s420 60 600-60v340H0z"/><path fill="var(--d)" d="M0 560C260 440 520 610 760 530s300-90 440-50v220H0z"/><path fill="var(--e)" d="M0 640c300-70 560 40 1200-50v110H0z"/></symbol>
 <symbol id="waves" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice"><path fill="var(--a)" d="M0 0h1200v700H0z"/><circle fill="var(--b)" cx="330" cy="330" r="130"/><path fill="var(--c)" d="M0 370c200-30 400 30 600 0s400-30 600 0v330H0z"/><path fill="var(--d)" d="M0 480c200 40 400-40 600 0s400 40 600 0v220H0z"/><path fill="var(--e)" d="M0 600c200-40 400 40 600 0s400-40 600 0v100H0z"/></symbol>
 <symbol id="peaks" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice"><path fill="var(--a)" d="M0 0h1200v700H0z"/><circle fill="var(--b)" cx="900" cy="170" r="60"/><path fill="var(--c)" d="M0 480 210 270l170 170 240-260 250 280 150-140 180 170v210H0z"/><path fill="var(--d)" d="m0 600 180-150 200 140 260-170 240 170 160-100 160 90v120H0z"/><path fill="var(--e)" d="M0 660c300-60 800-20 1200-40v80H0z"/></symbol>
+<symbol id="seek" viewBox="-5 -5 338 90"><g fill="currentColor"><path transform="scale(.36)" d="M0 98 234 0 143 221 118 146 36 200 122 110 141 167 147 80Z"/><g transform="translate(102 8)" fill-rule="evenodd"><path d="M54 11 44 19C37 10 16 8 16 18C16 29 55 21 55 44C55 68 15 71 0 50L11 43C19 55 41 55 41 45C41 34 2 42 2 19C2 -3 39 -7 54 11Z"/><path transform="translate(60)" d="M52 43H14C17 54 32 57 41 48L50 55C45 61 38 64 27 64C11 64 0 54 0 39C0 25 11 15 26 15C43 15 53 26 52 43ZM14 34H38C36 22 17 22 14 34Z"/><path transform="translate(116)" d="M52 43H14C17 54 32 57 41 48L50 55C45 61 38 64 27 64C11 64 0 54 0 39C0 25 11 15 26 15C43 15 53 26 52 43ZM14 34H38C36 22 17 22 14 34Z"/><path d="M174 1H188V35L207 16H225L202 38 226 63H208L188 42V63H174Z"/></g></g></symbol>
 </svg>
 
 <header class="nav"><div>
@@ -233,10 +237,11 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
   <div class="panel"><svg class="art night" aria-hidden="true"><use href="#peaks"/></svg><div class="scr" data-state="done"><div class="win"><p><span lang="de">Fertig</span><span lang="en">Done</span></p><i></i><i></i><i style="width:62%"></i></div></div></div>
   <h2><span lang="de">Probier es bei der nächsten Aufgabe aus.</span><span lang="en">Try it on your next task.</span></h2>
   <div class="ctas"><a class="btn ink dl-win" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/BorderInfo.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft dl-mac" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeBorderInfo-mac.zip"><span lang="de">Für Mac herunterladen</span><span lang="en">Download for Mac</span></a></div>
+  <div class="friend"><svg role="img" aria-label="Seek"><use href="#seek"/></svg><div><h3><span lang="de">Schau auch mal bei Seek vorbei.</span><span lang="en">Have a look at Seek, too.</span></h3><p><span lang="de">Kleine, kostenlose Apps von einem Freund, zum Beispiel ein Browser. Ich helfe bei den Projekten mit.</span><span lang="en">Small, free apps by a friend of mine, including a browser. I help out with the projects.</span></p></div><a class="btn white" href="https://realdoy.github.io/"><span lang="de">Seek ansehen</span><span lang="en">Visit Seek</span></a></div>
 </section>
 </main>
 
-<footer><div><span><span lang="de">Privates Projekt, kein offizielles Produkt von Anthropic.</span><span lang="en">Personal project, not an official Anthropic product.</span></span><span><span lang="de">Aufbau der Seite angelehnt an</span><span lang="en">Page layout inspired by</span> <a href="https://realdoy.github.io/seek/">Seek</a></span><span><a href="https://github.com/Yannickfa/Claude-Border-Info">GitHub</a> · <a href="https://github.com/Yannickfa/Claude-Border-Info/releases"><span lang="de">Versionen</span><span lang="en">Releases</span></a></span></div></footer>
+<footer><div><span><span lang="de">Privates Projekt, kein offizielles Produkt von Anthropic.</span><span lang="en">Personal project, not an official Anthropic product.</span></span><span><span lang="de">Aufbau der Seite angelehnt an</span><span lang="en">Page layout inspired by</span> <a class="by" href="https://realdoy.github.io/seek/" aria-label="Seek"><svg aria-hidden="true"><use href="#seek"/></svg></a></span><span><a href="https://github.com/Yannickfa/Claude-Border-Info">GitHub</a> · <a href="https://github.com/Yannickfa/Claude-Border-Info/releases"><span lang="de">Versionen</span><span lang="en">Releases</span></a></span></div></footer>
 <script>
 (function () {
   var root = document.documentElement, langs = document.querySelectorAll('[data-set]');
@@ -287,7 +292,7 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
         e.target.classList.replace('wait', 'rise');
       });
     }, { rootMargin: '0px 0px -6% 0px' });
-    document.querySelectorAll('.sec .head, .sec > h2, .sec > .lead, .card, .small, .steps li, .source, .faq, .end .panel').forEach(function (e) {
+    document.querySelectorAll('.sec .head, .sec > h2, .sec > .lead, .card, .small, .steps li, .source, .faq, .end .panel, .friend').forEach(function (e) {
       if (e.getBoundingClientRect().top < innerHeight && e.offsetParent) return;
       e.classList.add('wait');
       seen.observe(e);
