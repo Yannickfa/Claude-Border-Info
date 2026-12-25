@@ -292,8 +292,11 @@ if claude:
         p = plistlib.load(f)
     print("INFO Claude", p["CFBundleShortVersionString"])
     check(p["CFBundleIdentifier"] == "com.anthropic.claudefordesktop", "Kennung der Claude-App")
+    # Sonst wartet macOS auf eine Bestaetigung, und Claude gilt schon als gestartet, ist aber nicht zu sehen
+    run("xattr", "-dr", "com.apple.quarantine", "/Applications/Claude.app")
     run("open", "-a", "/Applications/Claude.app")
-    time.sleep(12)
+    wait("Claude zeigt ein Fenster", lambda: any(int(l.split()[4]) > 200 for l in helper("windows", "Claude").splitlines()), 60)
+    time.sleep(3)
     claude = bool(run("pgrep", "-x", "Claude")[1])
 print("INFO Claude laeuft:", claude)
 shot("0-start")
