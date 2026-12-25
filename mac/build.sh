@@ -2,8 +2,10 @@
 # Baut dist/ClaudeBorderInfo-mac.zip. Braucht nur die Xcode-Befehlszeilenwerkzeuge (xcode-select --install).
 set -euo pipefail
 cd "$(dirname "$0")"
-version=${VERSION:-1.3.0}
-out=${OUT:-dist}
+# Dieselbe Nummer wie unter Windows
+version=$(sed -n 's/^\[assembly: AssemblyInformationalVersion("\([0-9A-Za-z.-]*\)").*/\1/p' ../ClaudeRand.cs)
+test -n "$version"
+out=../dist
 app="$out/Claude Border Info.app"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
