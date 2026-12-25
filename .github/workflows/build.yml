@@ -8,9 +8,9 @@ on:
         description: Text fuer das Release
         required: true
       mac:
-        description: Mac-Rechner (macos-latest hat Apple Silicon und ist manchmal lange belegt)
+        description: Mac-Rechner (nur macos-15-intel ist ein Intel-Mac, die anderen sind manchmal lange belegt)
         type: choice
-        options: [macos-15-intel, macos-latest]
+        options: [macos-15-intel, macos-15, macos-latest]
         default: macos-15-intel
 permissions:
   contents: read

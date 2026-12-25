@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Nur fuer GitHub Actions: prueft die gebaute Mac-App auf dem Wegwerf-Rechner. Bilder landen in bilder-mac."""
-import hashlib, http.server, json, os, plistlib, re, shutil, subprocess, sys, threading, time
+import base64, hashlib, http.server, json, os, plistlib, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -46,6 +46,14 @@ def helper(*args):
 def shot(name):
     path = "%s/%s.png" % (SHOTS, name)
     print("INFO Bild", name, run("screencapture", "-x", path)[::2])
+    # VORUEBERGEHEND: Bilder im Protokoll
+    small = TMP + "/klein.jpg"
+    right = not name.startswith(("0", "1-", "14"))
+    if right:
+        run("sips", "-c", "520", "560", "--cropOffset", "0", "1360", path, "--out", TMP + "/teil.png")
+    run("sips", "-Z", "560" if right else "900", "-s", "format", "jpeg", "-s", "formatOptions", "45", TMP + "/teil.png" if right else path, "--out", small)
+    with open(small, "rb") as f:
+        print("BILD", name, base64.b64encode(f.read()).decode())
     return path
 
 
@@ -398,6 +406,7 @@ shot("4-vorschau")
 check(menu(), "Menue bleibt dabei offen")
 wait("Vorschau verschwindet", lambda: border() is None, 6)
 
+before = len(windows())  # auch das Symbol in der Menueleiste kann ein Fenster sein
 click(175, 168)  # Liste der Bildschirme: Der Rechner hat nur einen, sein Haken bleibt
 shot("4b-bildschirme")
 helper("key", 125)
@@ -406,10 +415,12 @@ helper("key", 36)
 time.sleep(0.7)
 shot("4c-letzter-haken")
 check(conf().get("screen") == "", "der letzte Haken bleibt")
-check(len(windows()) > 1, "die Liste geht nach dem Klick wieder auf")
+print("INFO Fenster:", before, windows())
+check(len(windows()) > before, "die Liste geht nach dem Klick wieder auf")
 helper("key", 53)
 time.sleep(0.7)
-check(menu() and menu()[4] == 416 and len(windows()) == 1, "Esc schliesst nur die Liste")
+print("INFO Fenster:", windows())
+check(menu() and menu()[4] == 416 and len(windows()) == before, "Esc schliesst nur die Liste")
 
 click(262, 128)  # neue Tastenkombination aufnehmen
 shot("5-tasten")
