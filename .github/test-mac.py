@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Nur fuer GitHub Actions: prueft die gebaute Mac-App auf dem Wegwerf-Rechner. Bilder landen in bilder-mac."""
-import base64, hashlib, http.server, json, os, plistlib, re, shutil, subprocess, sys, threading, time
+import hashlib, http.server, json, os, plistlib, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -46,14 +46,6 @@ def helper(*args):
 def shot(name):
     path = "%s/%s.png" % (SHOTS, name)
     print("INFO Bild", name, run("screencapture", "-x", path)[::2])
-    # VORUEBERGEHEND: Bilder im Protokoll
-    small = TMP + "/klein.jpg"
-    right = not name.startswith(("0", "1-", "14"))
-    if right:
-        run("sips", "-c", "520", "560", "--cropOffset", "0", "1360", path, "--out", TMP + "/teil.png")
-    run("sips", "-Z", "560" if right else "900", "-s", "format", "jpeg", "-s", "formatOptions", "45", TMP + "/teil.png" if right else path, "--out", small)
-    with open(small, "rb") as f:
-        print("BILD", name, base64.b64encode(f.read()).decode())
     return path
 
 
