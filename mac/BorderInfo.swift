@@ -26,10 +26,11 @@ enum Program {
     static var home = FileManager.default.homeDirectoryForCurrentUser.path
     static var test = false, quiet = false
     static var server: String? // nur zusammen mit --test
+    static var notch = false // ebenso: Kamera-Aussparung vortaeuschen
 
     static var dir: String { home + "/.claude-rand" }
     /// Fuer Prozesse, die mit denselben Testangaben weiterlaufen sollen
-    static var testArgs: [String] { test ? ["--test", home] + (server.map { ["--server", $0] } ?? []) : [] }
+    static var testArgs: [String] { test ? ["--test", home] + (server.map { ["--server", $0] } ?? []) + (notch ? ["--notch"] : []) : [] }
 }
 
 @main
@@ -46,10 +47,11 @@ enum Main {
                 Program.test = true
                 Program.home = real(rest.removeFirst())
             }
+            else if a == "--notch" { Program.notch = true }
             else if a == "--server", !rest.isEmpty { Program.server = rest.removeFirst() }
             else if !a.hasPrefix("-psn") { args.append(a) }
         }
-        if !Program.test { Program.server = nil }
+        if !Program.test { Program.server = nil; Program.notch = false }
 
         if args.first == "hook" {
             // Ein Fehler hier darf Claude nie stoeren: immer 0, nie eine Ausgabe
@@ -815,15 +817,16 @@ final class Watcher: NSObject, NSApplicationDelegate {
     /// Baut die Streifen neu, wenn sich die Bildschirme oder die Auswahl geaendert haben
     private func rebuild() -> Bool {
         let screens = Screens.active()
-        let now = screens.map { "\($0.frame)\($0.backingScaleFactor)" }.joined(separator: ";")
+        let now = screens.map { "\($0.frame)\($0.backingScaleFactor)\(Notch($0)?.area ?? .zero)" }.joined(separator: ";")
         if now == layout { return false }
         layout = now
         strips.forEach { $0.close() }
         let t = Watcher.thickness + Watcher.fade
         strips = screens.flatMap { s -> [Strip] in
             let w = s.frame.width, h = s.frame.height // von oben links gezaehlt
-            return [NSRect(x: 0, y: 0, width: w, height: t), NSRect(x: 0, y: h - t, width: w, height: t),
-                    NSRect(x: 0, y: t, width: t, height: h - 2 * t), NSRect(x: w - t, y: t, width: t, height: h - 2 * t)]
+            let top = (Notch(s)?.area.height ?? 0).rounded(.up) + t // reicht bis unter die Kamera
+            return [NSRect(x: 0, y: 0, width: w, height: top), NSRect(x: 0, y: h - t, width: w, height: t),
+                    NSRect(x: 0, y: top, width: t, height: h - top - t), NSRect(x: w - t, y: top, width: t, height: h - top - t)]
                 .map { Strip(s, $0) }
         }
         return true
@@ -888,10 +891,40 @@ enum Screens {
     }
 }
 
+/// Kamera-Aussparung eines MacBooks. Diese Bildschirme haben oben auch runde Ecken
+struct Notch {
+    static let corner = 0.012 // Radius der oberen Ecken als Anteil der Breite: macOS nennt ihn nicht, am Geraet gemessen
+    static let round = 8.0    // untere Ecken der Aussparung (Punkte)
+    let area: NSRect          // von der linken oberen Ecke des Bildschirms gezaehlt
+    private let width: Double
+
+    /// nil bei Bildschirmen ohne Aussparung
+    @MainActor init?(_ s: NSScreen) {
+        width = s.frame.width
+        if Program.notch {
+            area = NSRect(x: width / 2 - 100, y: 0, width: 200, height: 32)
+            return
+        }
+        guard s.safeAreaInsets.top > 0, let l = s.auxiliaryTopLeftArea, let r = s.auxiliaryTopRightArea,
+              width > l.width + r.width else { return nil }
+        area = NSRect(x: l.width, y: 0, width: width - l.width - r.width, height: s.safeAreaInsets.top)
+    }
+
+    /// Abstand zur Kamera oder zu einer runden oberen Ecke, je nachdem was naeher ist.
+    /// Hinter der Kamera und ausserhalb der Rundung negativ
+    func distance(_ x: Double, _ y: Double) -> Double {
+        let r = Notch.round, qx = abs(x - area.midX) - area.width / 2 + r, qy = y - area.maxY + r
+        let camera = min(max(qx, qy), 0) + hypot(max(qx, 0), max(qy, 0)) - r
+        let c = width * Notch.corner, side = min(x, width - x)
+        if side >= c || y >= c { return camera }
+        return min(camera, c - hypot(c - side, c - y))
+    }
+}
+
 /// Ein Randstreifen: immer oben, laesst Klicks durch, bekommt nie den Fokus
 @MainActor
 final class Strip: NSWindow {
-    private let screenSize: NSSize, area: NSRect, scale: Double
+    private let screenSize: NSSize, area: NSRect, scale: Double, notch: Notch?
     private let picture = CALayer()
 
     /// area zaehlt von der linken oberen Ecke des Bildschirms
@@ -899,6 +932,7 @@ final class Strip: NSWindow {
         screenSize = s.frame.size
         self.area = area
         scale = s.backingScaleFactor
+        notch = Notch(s)
         super.init(contentRect: NSRect(x: s.frame.minX + area.minX, y: s.frame.maxY - area.maxY,
                                        width: area.width, height: area.height),
                    styleMask: .borderless, backing: .buffered, defer: false)
@@ -944,7 +978,11 @@ final class Strip: NSWindow {
             for x in 0..<w {
                 let sx = ox + x
                 // Abstand zur naechsten Bildschirmkante, so passen auch die Ecken
-                let d = max(0, min(steps, min(dy, min(sx, sw - 1 - sx))))
+                var d = max(0, min(steps, min(dy, min(sx, sw - 1 - sx))))
+                if let n = notch {
+                    let near = n.distance((Double(sx) + 0.5) / scale, (Double(sy) + 0.5) / scale) * scale
+                    d = max(0, min(d, Int(near)))
+                }
                 let at = (y * w + x) * 4
                 for k in 0..<4 { px[at + k] = colors[d][k] }
             }
