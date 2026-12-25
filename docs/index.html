@@ -13,6 +13,10 @@
 <meta property="og:url" content="https://yannickfa.github.io/Claude-Border-Info/">
 <meta property="og:image" content="https://yannickfa.github.io/Claude-Border-Info/og.png">
 <link rel="icon" type="image/svg+xml" href="logo-klein.svg">
+<script>
+// Vor dem ersten Zeichnen: die Ansicht passend zum System, auf dem iPad und sonst ueberall Windows
+document.documentElement.dataset.os = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2 ? 'mac' : 'win';
+</script>
 <style>
 /* Farben des Rands und der Fenster wie in ClaudeRand.cs (Watcher und Theme) */
 :root { --bg:#fff; --soft:#f5f4f0; --soft2:#e9e7df; --ink:#141413; --gray:#6b6a65; --line:#e6e4dc; --lift:#fff;
@@ -42,8 +46,8 @@ kbd { font:inherit; font-size:.8em; padding:.1em .5em; border-radius:7px; backgr
 .lang { display:flex; } .lang[hidden] { display:none; }
 .lang button { font:inherit; font-size:14px; padding:5px 8px; border:0; border-radius:7px; background:none; color:var(--gray); cursor:pointer; }
 .lang button[aria-pressed=true] { background:var(--soft2); color:var(--ink); }
-.btn { display:inline-flex; align-items:center; min-height:44px; padding:0 20px; border-radius:99px; font-weight:600; font-size:15px; text-decoration:none; transition:transform .2s,opacity .2s; }
-.btn:hover { opacity:.86; } .btn:active { transform:scale(.97); }
+.btn { display:inline-flex; align-items:center; min-height:44px; padding:0 20px; border-radius:99px; font-weight:600; font-size:15px; text-decoration:none; transition:transform .2s,opacity .2s,background-color .2s,color .2s,box-shadow .2s; }
+.btn:hover { opacity:.9; transform:translateY(-1px); box-shadow:0 6px 16px -8px #0006; } .btn:active { transform:scale(.97); }
 .ink { background:var(--btn); color:var(--btn-ink); } .soft { background:var(--soft); } .soft:hover { background:var(--soft2); opacity:1; } .white { background:var(--lift); }
 .sm { min-height:36px; padding:0 15px; font-size:14px; }
 
@@ -57,9 +61,13 @@ h1 { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; g
 .ctas { display:flex; flex-wrap:wrap; justify-content:center; gap:9px; margin-top:28px; }
 .fine,.note { color:var(--gray); font-size:14px; margin-top:16px; }
 
-.seg { display:inline-flex; flex-wrap:wrap; justify-content:center; border:0; margin:52px 0 14px; padding:4px; gap:2px; border-radius:22px; background:var(--soft); }
+.picks { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin:52px 0 14px; }
+.seg[hidden] { display:none; } .ic { width:18px; height:14px; flex:none; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:20px; }
+.seg { display:inline-flex; flex-wrap:wrap; justify-content:center; border:0; margin:0; padding:4px; gap:2px; border-radius:22px; background:var(--soft); }
 .seg label { cursor:pointer; position:relative; } .seg input { position:absolute; opacity:0; }
-.seg label > span { display:flex; align-items:center; gap:8px; padding:6px 14px; border-radius:18px; font-size:15px; color:var(--gray); }
+.seg label > span { display:flex; align-items:center; gap:8px; padding:6px 14px; border-radius:18px; font-size:15px; color:var(--gray); transition:background-color .2s,color .2s; }
+.seg label:hover > span { color:var(--ink); }
 .seg input:checked + span { background:var(--lift); color:var(--ink); box-shadow:0 1px 3px #0002; }
 .seg input:focus-visible + span { outline:3px solid #e07b52; }
 .dot { width:14px; height:11px; border-radius:3px; border:2.5px solid var(--s); }
@@ -85,49 +93,79 @@ h1 { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; g
 .win > p { font-weight:600; line-height:1.35; }
 .mini { display:inline-block; margin-top:10px; padding:2px 11px; border-radius:7px; background:var(--clay); color:#fff; font-weight:600; font-size:13px; }
 .pair { width:86%; display:grid; grid-template-columns:1fr 1fr; gap:18px; } .pair .scr { width:100%; }
-.stage { padding:clamp(28px,7vw,84px) 16px; } .stage .scr { width:min(860px,94%); border-radius:12px; box-shadow:0 0 0 8px #141413,0 40px 80px -24px #0009; }
-.big .win { width:66%; padding:0; font-size:16px; margin-bottom:34px; } .big .bar { padding:9px 18px; border-bottom:1px solid var(--bars); font-weight:600; font-size:14px; }
+/* Grosses Bild: ein Bildschirm, den data-os zum Windows-Monitor oder zum MacBook macht */
+html[data-os=mac] .on-win, html:not([data-os=mac]) .on-mac { display:none; }
+html[data-os=win] .in-mac, html[data-os=mac] .in-win, html[data-os] .os { display:none; }
+.stage { padding:clamp(28px,6vw,72px) 16px; } .stage .art { transition:opacity .5s; } html[data-os=mac] .stage .dawn, html:not([data-os=mac]) .stage .sea { opacity:0; }
+.device { position:relative; width:min(860px,94%); transition:transform .4s; } html[data-os=mac] .device { transform:translateY(22px); }
+.device::before { content:""; position:absolute; inset:-3% -4% 6%; border-radius:50px; background:var(--s); filter:blur(55px); opacity:.34; transition:background-color .5s,opacity .5s; } .device[data-state=idle]::before { opacity:0; }
+.stage .scr { width:100%; border-radius:3px; box-shadow:0 0 0 8px #141413,0 0 0 9px #46443f,0 40px 80px -24px #0009; }
+html[data-os=mac] .stage .scr { border-radius:15px 15px 3px 3px; background:linear-gradient(160deg,color-mix(in srgb,var(--win) 72%,#7ea3ad),color-mix(in srgb,var(--win) 72%,#c9a184)); }
+.foot { position:relative; height:62px; margin-top:8px; }
+.foot .on-win { position:absolute; left:50%; top:0; width:26%; height:52px; translate:-50% 0; background:linear-gradient(#24231f,#4a4843); clip-path:polygon(18% 0,82% 0,88% 100%,12% 100%); }
+.foot .on-win + .on-win { top:50px; width:34%; height:10px; background:#35332f; clip-path:none; border-radius:6px 6px 2px 2px; }
+.foot .on-mac { position:absolute; left:-6%; right:-6%; top:0; height:19px; background:linear-gradient(#e4e4e2,#b9b9b7 55%,#83837f); border-radius:3px 3px 20px 20px; box-shadow:0 26px 34px -14px #0008; }
+.foot .on-mac::after { content:""; position:absolute; left:50%; top:0; width:15%; height:7px; translate:-50% 0; border-radius:0 0 8px 8px; background:#9b9b98; }
+/* Der Schein um die Kamera ergaenzt den am Bildschirmrand, wie in der App ab 1.3.1 */
+.cam { position:absolute; z-index:2; top:0; left:50%; width:17%; height:25px; translate:-50% 0; }
+.cam::before { content:""; position:absolute; inset:-12px 0 0; border-radius:0 0 9px 9px; box-shadow:0 0 0 2px var(--s),0 0 13px 2px var(--s); }
+.cam::after { content:""; position:absolute; inset:0; border-radius:0 0 9px 9px; background:radial-gradient(circle at 50% 45%,#33415a 0 2px,#141413 3px); }
+[data-state=work] > .cam::before { animation:pulse 2s ease-in-out infinite; } [data-state=idle] > .cam::before { display:none; }
+.mbar { position:absolute; top:0; left:0; right:0; height:28px; padding:0 18px; display:flex; align-items:center; gap:14px; font-size:12.5px; color:var(--win-ink); background:color-mix(in srgb,var(--win) 55%,transparent); } .mbar b { font-weight:650; } .mbar .ic { margin-left:auto; }
+.big .win { width:66%; padding:0; font-size:16px; margin-bottom:26px; box-shadow:0 18px 40px -12px #0005,0 0 0 1px #00000012; } html[data-os=mac] .big .win { border-radius:12px; margin-bottom:14px; }
+.big .bar { position:relative; padding:9px 18px; border-bottom:1px solid var(--bars); font-weight:600; font-size:14px; display:flex; align-items:center; } html[data-os=mac] .big .bar { justify-content:center; }
+.keys { position:absolute; right:16px; display:flex; gap:18px; } .keys svg { width:11px; height:11px; fill:none; stroke:var(--gray); stroke-width:1.1; }
+.lights { position:absolute; left:15px; display:flex; gap:7px; } .lights u { width:11px; height:11px; border-radius:50%; background:#ff5f57; } .lights u+u { background:#febc2e; } .lights u+u+u { background:#28c840; }
 .big .body { padding:18px; min-height:210px; } .you { width:fit-content; margin-left:auto; padding:7px 14px; border-radius:12px; background:var(--soft2); }
 .say { display:none; margin-top:18px; } .say .mini { margin:0 0 0 12px; }
 [data-state=work] [data-for=work],[data-state=ask] [data-for=ask],[data-state=done] [data-for=done],[data-state=error] [data-for=error],[data-state=idle] [data-for=idle] { display:block; }
 .ln { margin-top:16px; } .task { position:absolute; bottom:0; width:100%; height:34px; display:flex; justify-content:center; align-items:center; gap:10px; background:color-mix(in srgb,var(--win) 80%,transparent); }
 .task b { width:17px; height:17px; border-radius:4px; background:var(--clay); } .task b+b { background:#547f8c; } .task b+b+b { background:#a9a06f; }
+.task time { position:absolute; right:16px; font-size:12px; color:var(--win-ink); }
+html[data-os=mac] .task { bottom:11px; width:auto; height:42px; padding:0 9px; gap:8px; border-radius:13px; background:color-mix(in srgb,var(--win) 60%,transparent); box-shadow:0 0 0 1px #ffffff40,0 6px 16px -6px #0004; } html[data-os=mac] .task b { width:27px; height:27px; border-radius:7px; }
 
 .sec { max-width:1200px; margin:auto; padding:120px 20px 0; }
 h2 { font-size:clamp(1.5rem,2.6vw,1.9rem); line-height:1.25; font-weight:650; letter-spacing:-.02em; text-wrap:balance; }
 .lead { color:var(--gray); margin-top:8px; max-width:36em; }
 .grid3,.grid2 { display:grid; gap:30px 16px; margin-top:36px; grid-template-columns:repeat(3,minmax(0,1fr)); } .grid2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.card .panel { aspect-ratio:9/8; padding-top:26px; } .wide .panel { aspect-ratio:auto; min-height:400px; padding:64px 16px 32px; }
+.card .panel { transition:transform .35s,box-shadow .35s; } .card:hover .panel { transform:translateY(-4px); box-shadow:0 22px 36px -24px #0008; }
+.card .panel { aspect-ratio:9/8; padding-top:26px; } .wide .panel { aspect-ratio:auto; min-height:440px; padding:64px 16px 32px; }
 .tag { position:absolute; top:14px; left:14px; padding:4px 12px; border-radius:9px; background:var(--lift); font-size:14px; font-weight:600; }
 figcaption { margin-top:12px; color:var(--gray); font-size:15px; } figcaption b { color:var(--ink); font-weight:600; }
 /* Fenster des Programms: 370 x 240, Georgia als Titel */
 .app { position:relative; width:min(370px,100%); min-height:240px; padding:16px; border-radius:9px; background:var(--win); color:var(--win-ink); font-size:14px; box-shadow:0 24px 60px -18px #0009; display:flex; flex-direction:column; gap:10px; }
 .app strong { font:400 20px/1.3 Georgia,serif; } .app p { color:var(--gray); }
-.ab { padding:6px 14px; border:1px solid var(--line); border-radius:9px; text-align:center; } .ab.main { background:#ad5031; border-color:#ad5031; color:#fff; margin-top:14px; } .ab.end { margin-top:auto; align-self:flex-end; min-width:140px; }
+.ab { padding:6px 14px; border:1px solid var(--line); border-radius:9px; text-align:center; } .ab.main { background:#ad5031; border-color:#ad5031; color:#fff; margin-top:14px; } .ab.end { margin-top:auto; align-self:flex-end; min-width:140px; } .ends { margin-top:auto; display:flex; justify-content:flex-end; gap:10px; } .ends .ab { margin:0; flex:0 1 140px; min-width:0; } .row .two { display:flex; gap:6px; } .row .two .ab { min-width:0; padding-inline:11px; }
 .row { display:flex; justify-content:space-between; align-items:center; gap:10px; } .row .ab { min-width:48%; }
 .small { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:32px; padding:8px; border-radius:24px; background:var(--soft); }
-.small li { padding:14px 18px; border-radius:17px; background:var(--lift); } .small b,.small span { font-size:15px; } .small b { display:block; font-weight:600; } .small li > span { color:var(--gray); }
+.small li { padding:14px 18px; border-radius:17px; background:var(--lift); } .small li:last-child:nth-child(odd) { grid-column:1/-1; } .small b,.small span { font-size:15px; } .small b { display:block; font-weight:600; } .small li > span { color:var(--gray); }
 .steps { counter-reset:s; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-top:36px; }
 .steps li { counter-increment:s; padding:24px; border-radius:22px; background:var(--soft); } .steps li::before { content:counter(s); display:block; font-size:30px; font-weight:650; line-height:1; margin-bottom:22px; color:#c6613f; }
-.os { margin-top:36px; font-size:20px; font-weight:600; } .os + .steps { margin-top:14px; }
-.mac .dl-mac { order:-1; background:var(--btn); color:var(--btn-ink); } .mac .dl-win { background:var(--soft); color:var(--ink); }
+.os { margin-top:36px; font-size:20px; font-weight:600; } html:not([data-os]) .os + .steps { margin-top:14px; }
+html[data-os=mac] .dl-mac { background:var(--btn); color:var(--btn-ink); } html[data-os=mac] .dl-win { background:var(--soft); color:var(--ink); }
 .steps b { display:block; font-weight:600; } .steps li > span { color:var(--gray); }
 .source { display:grid; grid-template-columns:1fr 1fr; gap:36px; padding:clamp(24px,4vw,44px); border-radius:26px; background:var(--soft); } .source .btn { margin-top:22px; }
 #releases { display:grid; gap:7px; align-content:center; } #releases a { display:flex; justify-content:space-between; gap:12px; padding:11px 17px; border-radius:13px; background:var(--lift); text-decoration:none; } #releases a > span { color:var(--gray); font-size:14px; }
-.faq { max-width:820px; margin-top:28px; border-top:1px solid var(--line); } details { border-bottom:1px solid var(--line); }
+#faq h2 { text-align:center; } .faq { max-width:820px; margin:28px auto 0; border-top:1px solid var(--line); } details { border-bottom:1px solid var(--line); }
 summary { padding:17px 4px; font-weight:600; cursor:pointer; list-style:none; display:flex; justify-content:space-between; gap:16px; } summary::-webkit-details-marker { display:none; }
 summary::after { content:""; flex:none; width:8px; height:8px; margin:7px 6px 0; border:solid var(--gray); border-width:0 2px 2px 0; transform:rotate(45deg); } [open] > summary::after { transform:rotate(225deg); margin-top:11px; }
-details p { padding:0 4px 20px; max-width:40em; color:var(--gray); }
+summary:hover { color:var(--clay); } details p { padding:0 4px 20px; max-width:40em; color:var(--gray); }
 .end { text-align:center; } .end .panel { max-width:940px; margin:0 auto 44px; padding:44px 0; } .end .scr { width:min(420px,72%); }
 footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); font-size:14px; } footer > div { max-width:1200px; margin:auto; padding:28px 20px 40px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px; }
+/* Beim Scrollen einblenden. Die Klassen setzt nur das Skript, ohne Skript ist alles sichtbar */
+.wait { opacity:0; } .rise { animation:rise .6s cubic-bezier(.2,.7,.3,1) backwards; } @keyframes rise { from { opacity:0; transform:translateY(18px); } }
+@media print { .wait { opacity:1; } }
 @media (max-width:900px) { .nav nav { display:none; } .nav .lang { margin-left:auto; } .grid3 { grid-template-columns:1fr 1fr; } .claim { border:0; padding:0; width:100%; } }
 @media (max-width:640px) { .grid3,.grid2,.steps,.small,.source { grid-template-columns:minmax(0,1fr); } .nav > div { gap:8px; } .sec { padding-top:88px; }
-  .big { aspect-ratio:auto; padding:24px 0 54px; } .big .win { width:88%; margin:0; font-size:15px; } .say .mini { margin:10px 0 0; display:table; } .seg label > span { padding:6px 11px; } .wide .panel { min-height:350px; } }
-@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .scr[data-state=work]::after { animation:none; } }
+  .big { aspect-ratio:auto; padding:24px 0 54px; } html[data-os=mac] .big { padding:44px 0 70px; } .cam { width:26%; } .mbar .opt { display:none; } .foot { height:44px; } .foot .on-win { height:36px; } .foot .on-win + .on-win { top:34px; } html[data-os=mac] .device { transform:translateY(13px); } .device::before { filter:blur(34px); } .picks { margin-top:40px; } .big .win, html[data-os=mac] .big .win { width:88%; margin:0; font-size:15px; } .say .mini { margin:10px 0 0; display:table; } .seg label > span { padding:6px 11px; } .wide .panel { min-height:350px; } }
+@media (max-width:350px) { .brand span { display:none; } }
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } .scr[data-state=work]::after, [data-state=work] > .cam::before { animation:none; } *, ::before, ::after { transition:none !important; } .btn:hover, .card:hover .panel { transform:none; } }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="pc" viewBox="0 0 18 14"><rect x="1.5" y="1" width="15" height="9.5" rx="1"/><path d="M6 13h6"/></symbol>
+<symbol id="book" viewBox="0 0 18 14"><path d="M3.5 10V2.5a1.5 1.5 0 0 1 1.5-1.5h8a1.5 1.5 0 0 1 1.5 1.5V10M1 12.5h16"/></symbol>
 <symbol id="hills" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice"><path fill="var(--a)" d="M0 0h1200v700H0z"/><circle fill="var(--b)" cx="850" cy="230" r="85"/><path fill="var(--c)" d="M0 430C220 300 380 330 600 420s420 60 600-60v340H0z"/><path fill="var(--d)" d="M0 560C260 440 520 610 760 530s300-90 440-50v220H0z"/><path fill="var(--e)" d="M0 640c300-70 560 40 1200-50v110H0z"/></symbol>
 <symbol id="waves" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice"><path fill="var(--a)" d="M0 0h1200v700H0z"/><circle fill="var(--b)" cx="330" cy="330" r="130"/><path fill="var(--c)" d="M0 370c200-30 400 30 600 0s400-30 600 0v330H0z"/><path fill="var(--d)" d="M0 480c200 40 400-40 600 0s400 40 600 0v220H0z"/><path fill="var(--e)" d="M0 600c200-40 400 40 600 0s400-40 600 0v100H0z"/></symbol>
 <symbol id="peaks" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice"><path fill="var(--a)" d="M0 0h1200v700H0z"/><circle fill="var(--b)" cx="900" cy="170" r="60"/><path fill="var(--c)" d="M0 480 210 270l170 170 240-260 250 280 150-140 180 170v210H0z"/><path fill="var(--d)" d="m0 600 180-150 200 140 260-170 240 170 160-100 160 90v120H0z"/><path fill="var(--e)" d="M0 660c300-60 800-20 1200-40v80H0z"/></symbol>
@@ -142,16 +180,16 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
 
 <main id="top">
 <section class="hero">
-  <a class="news" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest"><span><span lang="de">Neu</span><span lang="en">New</span></span>Version <span class="js-v plain">1.2.3</span> →</a>
+  <a class="news" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest"><span><span lang="de">Neu</span><span lang="en">New</span></span>Version <span class="js-v plain">1.3.1</span> →</a>
   <h1><span class="lockup"><img class="mark" src="logo.svg" width="56" height="56" alt="">Claude Border Info</span><span class="claim"><span lang="de">Sieh, was Claude macht.</span><span lang="en">See what Claude is doing.</span></span></h1>
   <p class="sub"><span lang="de">Ein farbiger Rand um deine Bildschirme zeigt, ob Claude Code arbeitet, fertig ist oder dich braucht.</span><span lang="en">A coloured border around your screens shows whether Claude Code is working, finished or needs you.</span></p>
   <div class="ctas"><a class="btn ink dl-win" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/BorderInfo.exe"><span lang="de">Für Windows herunterladen</span><span lang="en">Download for Windows</span></a><a class="btn soft dl-mac" href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeBorderInfo-mac.zip"><span lang="de">Für Mac herunterladen</span><span lang="en">Download for Mac</span></a><a class="btn soft" href="https://github.com/Yannickfa/Claude-Border-Info"><span lang="de">Quellcode auf GitHub</span><span lang="en">Source on GitHub</span></a></div>
   <p class="fine"><span lang="de">Kostenlos · Windows 10 und 11 · macOS 12 oder neuer</span><span lang="en">Free · Windows 10 and 11 · macOS 12 or later</span></p>
-  <fieldset class="seg"><legend class="vh"><span lang="de">Zustand zeigen</span><span lang="en">Show state</span></legend><label><input type="radio" name="state" value="work" checked><span><i class="dot" data-state="work"></i><span lang="de">Orange</span><span lang="en">Orange</span></span></label><label><input type="radio" name="state" value="ask"><span><i class="dot" data-state="ask"></i><span lang="de">Gelb</span><span lang="en">Yellow</span></span></label><label><input type="radio" name="state" value="done"><span><i class="dot" data-state="done"></i><span lang="de">Grün</span><span lang="en">Green</span></span></label><label><input type="radio" name="state" value="error"><span><i class="dot" data-state="error"></i><span lang="de">Rot</span><span lang="en">Red</span></span></label><label><input type="radio" name="state" value="idle"><span><i class="dot" data-state="idle"></i><span lang="de">Kein Rand</span><span lang="en">No border</span></span></label></fieldset>
-  <div class="stage panel"><svg class="art dawn" aria-hidden="true"><use href="#hills"/></svg>
-    <div class="scr big" id="demo" data-state="work"><div class="win"><div class="bar">Claude Code</div><div class="body"><p class="you"><span lang="de">Bau mir eine Website für mein Programm.</span><span lang="en">Build a website for my program.</span></p><p class="say" data-for="work"><span lang="de">Claude baut die Website …</span><span lang="en">Claude is building the website …</span></p><p class="say" data-for="ask"><span lang="de">Claude möchte <code>npm test</code> ausführen.</span><span lang="en">Claude wants to run <code>npm test</code>.</span><span class=mini><span lang="de">Erlauben</span><span lang="en">Allow</span></span></p><p class="say" data-for="done"><span lang="de">Fertig. Die Website ist gebaut.</span><span lang="en">Done. The website is built.</span></p><p class="say" data-for="error"><span lang="de">Fehler: Limit erreicht.</span><span lang="en">Error: limit reached.</span></p><p class="say" data-for="idle"><span lang="de">Seit 45 Sekunden läuft keine Aufgabe.</span><span lang="en">No task has been running for 45 seconds.</span></p><div class="ln"><i></i><i></i><i style="width:62%"></i></div></div></div><div class="task"><b></b><b></b><b></b></div></div>
+  <div class="picks"><fieldset class="seg os-seg" hidden><legend class="vh"><span lang="de">System wählen</span><span lang="en">Choose system</span></legend><label><input type="radio" name="os-hero" value="win" data-os-pick><span><svg class="ic" aria-hidden="true"><use href="#pc"/></svg>Windows</span></label><label><input type="radio" name="os-hero" value="mac" data-os-pick><span><svg class="ic" aria-hidden="true"><use href="#book"/></svg>Mac</span></label></fieldset><fieldset class="seg"><legend class="vh"><span lang="de">Zustand zeigen</span><span lang="en">Show state</span></legend><label><input type="radio" name="state" value="work" checked><span><i class="dot" data-state="work"></i><span lang="de">Orange</span><span lang="en">Orange</span></span></label><label><input type="radio" name="state" value="ask"><span><i class="dot" data-state="ask"></i><span lang="de">Gelb</span><span lang="en">Yellow</span></span></label><label><input type="radio" name="state" value="done"><span><i class="dot" data-state="done"></i><span lang="de">Grün</span><span lang="en">Green</span></span></label><label><input type="radio" name="state" value="error"><span><i class="dot" data-state="error"></i><span lang="de">Rot</span><span lang="en">Red</span></span></label><label><input type="radio" name="state" value="idle"><span><i class="dot" data-state="idle"></i><span lang="de">Kein Rand</span><span lang="en">No border</span></span></label></fieldset></div>
+  <div class="stage panel"><svg class="art dawn" aria-hidden="true"><use href="#hills"/></svg><svg class="art sea" aria-hidden="true"><use href="#waves"/></svg>
+    <div class="device" data-state="work"><div class="scr big" id="demo" data-state="work"><div class="mbar on-mac" aria-hidden="true"><b>Claude</b><span class="opt"><span lang="de">Ablage</span><span lang="en">File</span></span><span class="opt"><span lang="de">Bearbeiten</span><span lang="en">Edit</span></span><svg class="ic" viewBox="0 0 18 14"><rect x="2" y="1.5" width="14" height="11" rx="2.5"/></svg><span>14:32</span></div><div class="cam on-mac" aria-hidden="true"></div><div class="win"><div class="bar"><span class="lights on-mac" aria-hidden="true"><u></u><u></u><u></u></span>Claude Code<span class="keys on-win" aria-hidden="true"><svg viewBox="0 0 11 11"><path d="M.5 5.5h10"/></svg><svg viewBox="0 0 11 11"><path d="M1 1h9v9H1z"/></svg><svg viewBox="0 0 11 11"><path d="m1 1 9 9M10 1l-9 9"/></svg></span></div><div class="body"><p class="you"><span lang="de">Bau mir eine Website für mein Programm.</span><span lang="en">Build a website for my program.</span></p><p class="say" data-for="work"><span lang="de">Claude baut die Website …</span><span lang="en">Claude is building the website …</span></p><p class="say" data-for="ask"><span lang="de">Claude möchte <code>npm test</code> ausführen.</span><span lang="en">Claude wants to run <code>npm test</code>.</span><span class=mini><span lang="de">Erlauben</span><span lang="en">Allow</span></span></p><p class="say" data-for="done"><span lang="de">Fertig. Die Website ist gebaut.</span><span lang="en">Done. The website is built.</span></p><p class="say" data-for="error"><span lang="de">Fehler: Limit erreicht.</span><span lang="en">Error: limit reached.</span></p><p class="say" data-for="idle"><span lang="de">Seit 45 Sekunden läuft keine Aufgabe.</span><span lang="en">No task has been running for 45 seconds.</span></p><div class="ln"><i></i><i></i><i style="width:62%"></i></div></div></div><div class="task" aria-hidden="true"><b></b><b></b><b></b><time class="on-win">14:32</time></div></div><div class="foot" aria-hidden="true"><i class="on-win"></i><i class="on-win"></i><i class="on-mac"></i></div></div>
   </div>
-  <p class="note"><span lang="de">Nachgestellte Ansicht. Klick eine Farbe an, um sie auszuprobieren.</span><span lang="en">Illustration. Pick a colour to try it.</span></p>
+  <p class="note"><span lang="de">Nachgestellte Ansicht. Wähle dein System und eine Farbe, um es auszuprobieren.</span><span lang="en">Illustration. Pick your system and a colour to try it.</span></p>
 </section>
 
 <section class="sec" id="features">
@@ -161,23 +199,23 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
 </section>
 
 <section class="sec" id="menu">
-  <h2><span lang="de">Alles Weitere liegt auf</span><span lang="en">Everything else is on</span> <kbd>Alt + C</kbd> <span lang="de">oder</span><span lang="en">or</span> <kbd>⌃⌥C</kbd></h2>
-  <p class="lead"><span lang="de">Unter Windows Alt + C, auf dem Mac ⌃⌥C oder das Symbol in der Menüleiste.</span><span lang="en">Alt + C on Windows, ⌃⌥C or the menu bar icon on the Mac.</span></p>
-  <div class="grid2"><figure class="card wide"><div class="panel"><svg class="art sea" aria-hidden="true"><use href="#hills"/></svg><span class="tag"><span lang="de">Menü</span><span lang="en">Menu</span></span><div class="app"><strong><span lang="de">Menü</span><span lang="en">Menu</span></strong><p><span lang="de">Version</span><span lang="en">Version</span> <span class="js-v">1.2.3</span></p><span class="ab main"><span lang="de">Nach Updates suchen</span><span lang="en">Check for updates</span></span><span class="ab end"><span lang="de">Einstellungen</span><span lang="en">Settings</span></span></div></div><figcaption><b><span lang="de">Nach Updates suchen,</span><span lang="en">Check for updates,</span></b> <span lang="de">wann du willst. Von selbst passiert es jede Stunde.</span><span lang="en">whenever you like. It also happens every hour.</span></figcaption></figure><figure class="card wide"><div class="panel"><svg class="art rose" aria-hidden="true"><use href="#waves"/></svg><span class="tag"><span lang="de">Einstellungen</span><span lang="en">Settings</span></span><div class="app"><strong><span lang="de">Einstellungen</span><span lang="en">Settings</span></strong><div class="row"><span><span lang="de">Sprache</span><span lang="en">Language</span></span><span class="ab"><span lang="de">Wie Windows</span><span lang="en">Same as Windows</span></span></div><div class="row"><span><span lang="de">Tastenkombination</span><span lang="en">Keyboard shortcut</span></span><span class="ab">Alt + C</span></div><div class="row"><span><span lang="de">Cloud-Sitzungen</span><span lang="en">Cloud sessions</span></span><span class="ab"><span lang="de">Aus</span><span lang="en">Off</span></span></div><div class="row"><span><span lang="de">Firebase-Link</span><span lang="en">Firebase link</span></span><span class="ab"><span lang="de">Speichern</span><span lang="en">Save</span></span></div><span class="ab end"><span lang="de">Zurück</span><span lang="en">Back</span></span></div></div><figcaption><b><span lang="de">Sprache und Tasten,</span><span lang="en">Language and keys,</span></b> <span lang="de">so wie du sie haben möchtest.</span><span lang="en">the way you want them.</span></figcaption></figure></div>
+  <div class="head"><div><h2><span lang="de">Alles Weitere liegt auf</span><span lang="en">Everything else is on</span> <kbd class="on-win">Alt + C</kbd><kbd class="on-mac">⌃⌥C</kbd></h2>
+  <p class="lead"><span class="on-win"><span lang="de">Die Kombination gilt überall in Windows und lässt sich ändern.</span><span lang="en">The shortcut works anywhere in Windows, and you can change it.</span></span><span class="on-mac"><span lang="de">Oder klick auf das Symbol oben in der Menüleiste.</span><span lang="en">Or click the icon in the menu bar at the top.</span></span></p></div><fieldset class="seg os-seg" hidden><legend class="vh"><span lang="de">System wählen</span><span lang="en">Choose system</span></legend><label><input type="radio" name="os-menu" value="win" data-os-pick><span><svg class="ic" aria-hidden="true"><use href="#pc"/></svg>Windows</span></label><label><input type="radio" name="os-menu" value="mac" data-os-pick><span><svg class="ic" aria-hidden="true"><use href="#book"/></svg>Mac</span></label></fieldset></div>
+  <div class="grid2"><figure class="card wide"><div class="panel"><svg class="art sea" aria-hidden="true"><use href="#hills"/></svg><span class="tag"><span lang="de">Menü</span><span lang="en">Menu</span></span><div class="app"><strong><span lang="de">Menü</span><span lang="en">Menu</span></strong><p><span lang="de">Version</span><span lang="en">Version</span> <span class="js-v">1.3.1</span></p><span class="ab main"><span lang="de">Nach Updates suchen</span><span lang="en">Check for updates</span></span><span class="ends"><span class="ab on-mac"><span lang="de">Beenden</span><span lang="en">Quit</span></span><span class="ab"><span lang="de">Einstellungen</span><span lang="en">Settings</span></span></span></div></div><figcaption><b><span lang="de">Nach Updates suchen,</span><span lang="en">Check for updates,</span></b> <span lang="de">wann du willst. Von selbst passiert es jede Stunde.</span><span lang="en">whenever you like. It also happens every hour.</span></figcaption></figure><figure class="card wide"><div class="panel"><svg class="art rose" aria-hidden="true"><use href="#waves"/></svg><span class="tag"><span lang="de">Einstellungen</span><span lang="en">Settings</span></span><div class="app"><strong><span lang="de">Einstellungen</span><span lang="en">Settings</span></strong><div class="row"><span><span lang="de">Sprache</span><span lang="en">Language</span></span><span class="ab"><span class="on-win"><span lang="de">Wie Windows</span><span lang="en">Same as Windows</span></span><span class="on-mac"><span lang="de">Wie macOS</span><span lang="en">Same as macOS</span></span></span></div><div class="row"><span><span lang="de">Tastenkombination</span><span lang="en">Keyboard shortcut</span></span><span class="ab"><span class="on-win">Alt + C</span><span class="on-mac">⌃⌥C</span></span></div><div class="row"><span><span lang="de">Bildschirm</span><span lang="en">Screen</span></span><span class="two"><span class="ab"><span lang="de">Alle Bildschirme</span><span lang="en">All screens</span></span><span class="ab"><span lang="de">Vorschau</span><span lang="en">Preview</span></span></span></div><div class="row"><span><span lang="de">Cloud-Sitzungen</span><span lang="en">Cloud sessions</span></span><span class="ab"><span lang="de">Aus</span><span lang="en">Off</span></span></div><div class="row"><span><span lang="de">Firebase-Link</span><span lang="en">Firebase link</span></span><span class="ab"><span lang="de">Speichern</span><span lang="en">Save</span></span></div><span class="ends"><span class="ab on-mac"><span lang="de">Entfernen …</span><span lang="en">Uninstall …</span></span><span class="ab"><span lang="de">Zurück</span><span lang="en">Back</span></span></span></div></div><figcaption><b><span lang="de">Sprache, Tasten und Bildschirme,</span><span lang="en">Language, keys and screens,</span></b> <span lang="de">so wie du sie haben möchtest.</span><span lang="en">the way you want them.</span></figcaption></figure></div>
   <ul class="small"><li><b><span lang="de">Mehrere Sitzungen</span><span lang="en">Several sessions</span></b><span><span lang="de">Gelb geht vor Rot, Rot vor Orange, Orange vor Grün</span><span lang="en">Yellow beats red, red beats orange, orange beats green</span></span></li><li><b><span lang="de">Einzelne Fehler stören nicht</span><span lang="en">Single failures don’t interrupt</span></b><span><span lang="de">Schlägt ein Befehl fehl und Claude macht weiter, bleibt es orange</span><span lang="en">If one command fails and Claude carries on, it stays orange</span></span></li><li><b><span lang="de">Auch für die Cloud</span><span lang="en">Works with the cloud too</span></b><span><span lang="de">Zeigt nach kurzer Einrichtung auch Cloud-Sitzungen von Claude Code</span><span lang="en">After a short setup it also shows Claude Code cloud sessions</span></span></li><li><b><span lang="de">Fünf Sprachen im Menü</span><span lang="en">Five menu languages</span></b><span><span lang="de">Deutsch, Englisch, Französisch, Italienisch, Spanisch</span><span lang="en">German, English, French, Italian, Spanish</span></span></li><li><b><span lang="de">Eigene Tastenkombination</span><span lang="en">Your own shortcut</span></b><span><span lang="de">Frei wählbar mit Buchstabe, Zahl oder F-Taste</span><span lang="en">Your choice of letter, number or F key</span></span></li><li><b><span lang="de">Hell oder dunkel</span><span lang="en">Light or dark</span></b><span><span lang="de">Menü und Update-Fenster folgen dem Modus deines Systems</span><span lang="en">The menu and update window follow your system mode</span></span></li><li><b><span lang="de">Geprüfte Updates</span><span lang="en">Verified updates</span></b><span><span lang="de">Vor dem Ersetzen wird die SHA-256-Prüfsumme verglichen</span><span lang="en">The SHA-256 checksum is compared before anything is replaced</span></span></li></ul>
 </section>
 
 <section class="sec" id="install">
-  <h2><span lang="de">In einer Minute eingerichtet.</span><span lang="en">Set up in a minute.</span></h2>
-  <p class="lead"><span lang="de">Ein Download, ohne Administratorrechte.</span><span lang="en">One download, no administrator rights.</span></p>
+  <div class="head"><div><h2><span lang="de">In einer Minute eingerichtet.</span><span lang="en">Set up in a minute.</span></h2>
+  <p class="lead"><span lang="de">Ein Download, ohne Administratorrechte.</span><span lang="en">One download, no administrator rights.</span></p></div><fieldset class="seg os-seg" hidden><legend class="vh"><span lang="de">System wählen</span><span lang="en">Choose system</span></legend><label><input type="radio" name="os-install" value="win" data-os-pick><span><svg class="ic" aria-hidden="true"><use href="#pc"/></svg>Windows</span></label><label><input type="radio" name="os-install" value="mac" data-os-pick><span><svg class="ic" aria-hidden="true"><use href="#book"/></svg>Mac</span></label></fieldset></div>
   <h3 class="os">Windows</h3>
-  <ol class="steps">
+  <ol class="steps in-win">
     <li><b><span lang="de">Herunterladen</span><span lang="en">Download</span></b><span><span lang="de">Lade <code>BorderInfo.exe</code> herunter.</span><span lang="en">Get <code>BorderInfo.exe</code>.</span></span></li>
     <li><b><span lang="de">Doppelklicken</span><span lang="en">Double-click</span></b><span><span lang="de">Bestätige die Frage nach der Installation mit OK.</span><span lang="en">Confirm the installation prompt with OK. The setup is in German only.</span></span></li>
     <li><b><span lang="de">Claude Code benutzen</span><span lang="en">Use Claude Code</span></b><span><span lang="de">Der Rand erscheint von selbst und startet künftig mit Windows.</span><span lang="en">The border appears by itself and starts with Windows from now on.</span></span></li>
   </ol>
   <h3 class="os">Mac</h3>
-  <ol class="steps">
+  <ol class="steps in-mac">
     <li><b><span lang="de">Herunterladen</span><span lang="en">Download</span></b><span><span lang="de">Lade die <a href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeBorderInfo-mac.zip">ZIP-Datei</a> herunter, entpacke sie und öffne die App.</span><span lang="en">Get the <a href="https://github.com/Yannickfa/Claude-Border-Info/releases/latest/download/ClaudeBorderInfo-mac.zip">ZIP file</a>, unpack it and open the app.</span></span></li>
     <li><b><span lang="de">Einmal freigeben</span><span lang="en">Allow it once</span></b><span><span lang="de">macOS blockiert die App zuerst. Schließe die Meldung und wähle in den Systemeinstellungen unter Datenschutz &amp; Sicherheit „Dennoch öffnen“.</span><span lang="en">macOS blocks the app at first. Close the message and choose “Open Anyway” in System Settings under Privacy &amp; Security.</span></span></li>
     <li><b><span lang="de">Installieren</span><span lang="en">Install</span></b><span><span lang="de">Bestätige die Frage nach der Installation. Der Rand erscheint von selbst und startet künftig bei der Anmeldung.</span><span lang="en">Confirm the installation prompt. The border appears by itself and starts at login from now on.</span></span></li>
@@ -202,7 +240,6 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
 <script>
 (function () {
   var root = document.documentElement, langs = document.querySelectorAll('[data-set]');
-  if (/Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2) root.classList.add('mac'); // nicht auf dem iPad
   function setLang(l) {
     root.lang = l;
     langs.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.set === l); });
@@ -218,10 +255,20 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
     });
   });
 
+  // Windows oder Mac: alle Umschalter der Seite gehoeren zusammen
+  var picks = document.querySelectorAll('[data-os-pick]');
+  function setOs(v) {
+    root.dataset.os = v;
+    picks.forEach(function (p) { p.checked = p.value === v; });
+  }
+  picks.forEach(function (p) { p.addEventListener('change', function () { setOs(p.value); }); });
+  setOs(root.dataset.os);
+  document.querySelectorAll('.os-seg').forEach(function (f) { f.hidden = false; });
+
   // Vorfuehrung: laeuft einmal durch und haelt an, sobald jemand selbst waehlt
   var demo = document.getElementById('demo'), radios = document.querySelectorAll('[name=state]'), timers = [];
   function show(v) {
-    demo.dataset.state = v;
+    demo.dataset.state = demo.parentNode.dataset.state = v;
     radios.forEach(function (r) { r.checked = r.value === v; });
   }
   radios.forEach(function (r) {
@@ -230,6 +277,22 @@ footer { margin-top:110px; border-top:1px solid var(--line); color:var(--gray); 
   show('work');
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
     ['ask', 'work', 'done'].forEach(function (v, i) { timers.push(setTimeout(show, 4000 * (i + 1), v)); });
+
+  // Einblenden: nur, was beim Laden noch unterhalb des Fensters liegt
+  if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var seen = new IntersectionObserver(function (all) {
+      all.forEach(function (e) {
+        if (!e.isIntersecting && e.boundingClientRect.top >= 0) return;
+        seen.unobserve(e.target);
+        e.target.classList.replace('wait', 'rise');
+      });
+    }, { rootMargin: '0px 0px -6% 0px' });
+    document.querySelectorAll('.sec .head, .sec > h2, .sec > .lead, .card, .small, .steps li, .source, .faq, .end .panel').forEach(function (e) {
+      if (e.getBoundingClientRect().top < innerHeight && e.offsetParent) return;
+      e.classList.add('wait');
+      seen.observe(e);
+    });
+  }
 
   // Ohne Antwort von GitHub bleiben die festen Angaben stehen
   var repo = 'Yannickfa/Claude-Border-Info';
