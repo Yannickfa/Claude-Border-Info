@@ -2,7 +2,7 @@
 
 **[Website und Download](https://yannickfa.github.io/Claude-Border-Info/)**
 
-Zeigt am Rand deiner Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig.
+Zeigt am Rand deiner Bildschirme, was Claude Code gerade macht. Direkt am Rand ist die Farbe kräftig, nach innen wird sie durchsichtig. Auf MacBooks mit Kamera-Aussparung läuft der Rand um die Kamera herum und folgt oben den runden Ecken.
 
 Es gibt Border Info für **Windows** und ab Version 1.3.0 für den **Mac**. Im Menü heißt das Programm kurz „Border Info“. Die Windows-Datei heißt `BorderInfo.exe` (bis Version 1.2.2 `ClaudeRand.exe`), der Ordner für die Daten auf beiden Systemen `.claude-rand`.
 

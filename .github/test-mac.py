@@ -320,6 +320,30 @@ if claude:
     hook("SessionEnd", "rand", reason="clear")
     wait("Rand verschwindet", lambda: border() is None)
 
+    # Kamera-Aussparung: vorgetaeuscht (200 x 32 Punkte in der Mitte), diese Rechner haben keine
+    stop(installed + EXE)
+    subprocess.Popen([installed + EXE] + T + ["--notch"])
+    hook("Stop", "rand")
+    wait("Rand mit Kamera", lambda: border() == "green")
+    path = shot("1-kamera")
+    width, height = [float(v) for v in re.findall(r"[\d.]+", helper("screens"))[3:5]]
+    mid, r = width / 2, width * 0.012
+
+    def full(x, y):
+        """Volle Farbe an diesem Punkt? Gezaehlt von links oben"""
+        px = [int(v) for v in helper("pixel", path, x / width, y / height).split()]
+        print("INFO Punkt", x, y, px)
+        return sum((a - b) ** 2 for a, b in zip(px, COLORS["green"])) < 60 ** 2
+
+    edge = r * (1 - 0.5 ** 0.5)  # hier schneidet die Diagonale die Rundung
+    for what, x, y in [("links der Kamera", mid - 100.5, 16.5), ("rechts der Kamera", mid + 100.5, 16.5), ("unter der Kamera", mid, 32.5),
+                       ("Ecke links", edge + 0.5, edge + 0.5), ("Ecke rechts", width - edge - 0.5, edge + 0.5)]:
+        check(full(x, y), "Rand " + what)
+    for what, x, y in [("neben der Kamera", mid - 120, 20), ("unter der Kamera", mid, 52), ("in der Ecke", edge + 15, edge + 15)]:
+        check(not full(x, y), "frei weiter innen " + what)
+    hook("SessionEnd", "rand", reason="clear")
+    wait("Rand mit Kamera verschwindet", lambda: border() is None)
+
     # Cloud
     stop(installed + EXE)
     now = int(time.time() * 1000)
