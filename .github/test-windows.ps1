@@ -167,16 +167,21 @@ function EnterLink($text) {
 # Aus schreibt dasselbe wie der Task-Manager: Eintrag bleibt, erstes Byte ist 3
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $approvedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+# "An" und "Aus" stehen auch bei der Cloud: den Knopf rechts neben der Beschriftung anklicken
+function ClickAutostart {
+    Click 'Autostart'
+    [Mouse]::Click([int]($script:last.X + 246), [int]($script:last.Y + 16)); Start-Sleep -Milliseconds 700
+}
 function Approved { (Get-ItemProperty $approvedKey -ErrorAction SilentlyContinue).ClaudeRand }
-Click 'Autostart: An'; Shot '2a-autostart-aus'
+ClickAutostart; Shot '2a-autostart-aus'
 Check ((Approved)[0] -eq 3 -and (Approved).Length -eq 12) 'Autostart ausgeschaltet'
 Check ((Get-ItemProperty $runKey).ClaudeRand -eq "`"$exe`"") 'Autostart-Eintrag bleibt dabei'
-Click 'Autostart: Aus'
+ClickAutostart
 Check ($null -eq (Approved)) 'Autostart wieder eingeschaltet'
 Remove-ItemProperty $runKey ClaudeRand
-Click 'Autostart: Aus'
+ClickAutostart
 Check ((Get-ItemProperty $runKey).ClaudeRand -eq "`"$exe`"") 'Fehlender Autostart-Eintrag wird nachgetragen'
-Click 'Autostart: An'   # bleibt aus bis zur Deinstallation
+ClickAutostart   # bleibt aus bis zur Deinstallation
 
 Check (![Mouse]::Border()) 'Ohne Claude kein Rand'
 Click 'Vorschau'; Shot '2b-vorschau'
