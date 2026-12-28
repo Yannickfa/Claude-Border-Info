@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle(Program.Name)]
 [assembly: AssemblyVersion("1.0.0.0")]
 // Muss zum Tag des GitHub-Releases passen (dort mit "v" davor), sonst stimmt die Update-Suche nicht
-[assembly: AssemblyInformationalVersion("1.3.1")]
+[assembly: AssemblyInformationalVersion("1.4.0")]
 
 static class Program
 {
@@ -1521,6 +1521,7 @@ static class L
         { "allScreens", new[] { "Alle Bildschirme", "All screens", "Tous les écrans", "Tutti gli schermi", "Todas las pantallas" } },
         { "screenNo", new[] { "Bildschirm {0}", "Screen {0}", "Écran {0}", "Schermo {0}", "Pantalla {0}" } },
         { "preview", new[] { "Vorschau", "Preview", "Aperçu", "Anteprima", "Vista previa" } },
+        { "autostart", new[] { "Autostart", "Start with Windows", "Démarrage auto", "Avvio automatico", "Inicio automático" } },
         { "cloud", new[] { "Cloud-Sitzungen", "Cloud sessions", "Sessions cloud", "Sessioni cloud", "Sesiones en la nube" } },
         { "on", new[] { "An", "On", "Activé", "Attivo", "Activado" } },
         { "off", new[] { "Aus", "Off", "Désactivé", "Disattivo", "Desactivado" } },
@@ -1750,10 +1751,10 @@ class MenuForm : ClaudeForm
     readonly Cloud cloud;
     readonly Action<Updater.Release> found;
     readonly Action showPreview;
-    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), screenLabel = new Label(), cloudLabel = new Label(), linkLabel = new Label(), hint = new Label();
+    readonly Label languageLabel = new Label(), hotkeyLabel = new Label(), screenLabel = new Label(), autostartLabel = new Label(), cloudLabel = new Label(), linkLabel = new Label(), hint = new Label();
     readonly TextBox link = new TextBox { BorderStyle = BorderStyle.FixedSingle, MaxLength = 300 };
     readonly ClaudeButton check = new ClaudeButton(true), settings = new ClaudeButton(false),
-        language = new ClaudeButton(false), keys = new ClaudeButton(false), screen = new ClaudeButton(false), preview = new ClaudeButton(false), cloudButton = new ClaudeButton(false), saveLink = new ClaudeButton(false), back = new ClaudeButton(false);
+        language = new ClaudeButton(false), keys = new ClaudeButton(false), screen = new ClaudeButton(false), preview = new ClaudeButton(false), autostart = new ClaudeButton(false), cloudButton = new ClaudeButton(false), saveLink = new ClaudeButton(false), back = new ClaudeButton(false);
     readonly LogoButton logo = new LogoButton();
     string status = "", problem = ""; // problem: Meldung in den Einstellungen
     readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -1773,14 +1774,16 @@ class MenuForm : ClaudeForm
         screenLabel.Bounds = Box(16, 132, 88, 32);
         screen.Bounds = Box(106, 132, 138, 32);
         preview.Bounds = Box(250, 132, 104, 32);
-        cloudLabel.Bounds = Box(16, 172, 150, 32);
-        cloudButton.Bounds = Box(170, 172, 184, 32);
-        linkLabel.Bounds = Box(16, 210, 338, 24);
-        link.Bounds = Box(16, 239, 226, 26);
-        saveLink.Bounds = Box(250, 236, 104, 32);
-        hint.Bounds = Box(16, 276, 338, 58);
-        language.OrangeHover = keys.OrangeHover = screen.OrangeHover = preview.OrangeHover = cloudButton.OrangeHover = saveLink.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
-        languageLabel.TextAlign = hotkeyLabel.TextAlign = screenLabel.TextAlign = cloudLabel.TextAlign = linkLabel.TextAlign = ContentAlignment.MiddleLeft;
+        autostartLabel.Bounds = Box(16, 172, 150, 32);
+        autostart.Bounds = Box(170, 172, 184, 32);
+        cloudLabel.Bounds = Box(16, 212, 150, 32);
+        cloudButton.Bounds = Box(170, 212, 184, 32);
+        linkLabel.Bounds = Box(16, 250, 338, 24);
+        link.Bounds = Box(16, 279, 226, 26);
+        saveLink.Bounds = Box(250, 276, 104, 32);
+        hint.Bounds = Box(16, 316, 338, 58);
+        language.OrangeHover = keys.OrangeHover = screen.OrangeHover = preview.OrangeHover = autostart.OrangeHover = cloudButton.OrangeHover = saveLink.OrangeHover = back.OrangeHover = settings.OrangeHover = true;
+        languageLabel.TextAlign = hotkeyLabel.TextAlign = screenLabel.TextAlign = autostartLabel.TextAlign = cloudLabel.TextAlign = linkLabel.TextAlign = ContentAlignment.MiddleLeft;
 
         check.Click += delegate { Check(); };
         logo.Click += delegate { OpenGitHub(); };
@@ -1790,10 +1793,11 @@ class MenuForm : ClaudeForm
         keys.Click += delegate { if (recording) StopRecording(); else Record(); };
         screen.Click += delegate { ChooseScreen(); };
         preview.Click += delegate { if (recording) StopRecording(); showPreview(); };
+        autostart.Click += delegate { ToggleAutostart(); };
         cloudButton.Click += delegate { ChooseCloud(); };
         saveLink.Click += delegate { SaveLink(); };
         link.Enter += delegate { if (recording) StopRecording(); };
-        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, screenLabel, screen, preview, cloudLabel, cloudButton,
+        Controls.AddRange(new Control[] { check, languageLabel, language, hotkeyLabel, keys, screenLabel, screen, preview, autostartLabel, autostart, cloudLabel, cloudButton,
             linkLabel, link, saveLink, hint, logo, settings, back });
         refresh.Tick += delegate { if (inSettings) Fill(); }; // Verbindung zur Cloud
         refresh.Start();
@@ -1807,12 +1811,12 @@ class MenuForm : ClaudeForm
         problem = "";
         // Nur hier fuellen, damit Getipptes nicht verloren geht
         link.Text = Config.Current.cloudHost == "" ? "" : "https://" + Config.Current.cloudHost;
-        SetHeight(inSettings ? 384 : 240);
-        int bottom = inSettings ? 338 : 194;
+        SetHeight(inSettings ? 424 : 240);
+        int bottom = inSettings ? 378 : 194;
         logo.Bounds = Box(16, bottom, 32, 32);
         settings.Bounds = back.Bounds = Box(214, bottom, 140, 32);
         info.Visible = check.Visible = settings.Visible = !inSettings;
-        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = screenLabel.Visible = screen.Visible = preview.Visible = cloudLabel.Visible = cloudButton.Visible
+        languageLabel.Visible = language.Visible = hotkeyLabel.Visible = keys.Visible = screenLabel.Visible = screen.Visible = preview.Visible = autostartLabel.Visible = autostart.Visible = cloudLabel.Visible = cloudButton.Visible
             = linkLabel.Visible = link.Visible = saveLink.Visible = hint.Visible = back.Visible = inSettings;
         ActiveControl = inSettings ? back : check;
         Fill();
@@ -1835,6 +1839,9 @@ class MenuForm : ClaudeForm
         screenLabel.Text = L.T("screen");
         screen.Text = Screens.Text();
         preview.Text = L.T("preview");
+        autostartLabel.Text = L.T("autostart");
+        autostart.Text = L.T(Setup.Autostart ? "on" : "off");
+        autostart.AccessibleName = autostartLabel.Text + ": " + autostart.Text; // "An" steht hier zweimal
         cloudLabel.Text = L.T("cloud");
         cloudButton.Text = L.T(Config.Current.cloudOn ? "on" : "off");
         linkLabel.Text = L.T("link");
@@ -1930,6 +1937,15 @@ class MenuForm : ClaudeForm
         bool all = on.Count == Screens.All().Count;
         foreach (ToolStripMenuItem item in menu.Items)
             item.Checked = (string)item.Tag == "" ? all : on.Contains((string)item.Tag);
+    }
+
+    void ToggleAutostart()
+    {
+        if (recording) StopRecording();
+        problem = "";
+        try { Setup.Autostart = !Setup.Autostart; }
+        catch (Exception x) { problem = L.T("saveFailed") + " " + x.GetBaseException().Message; }
+        Fill();
     }
 
     void ChooseCloud()
@@ -2486,7 +2502,49 @@ static class Setup
     // ---- Autostart ------------------------------------------------------------
 
     const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    // Hier merkt sich der Task-Manager, was dort unter Autostart deaktiviert ist
+    const string ApprovedKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     const string RunName = "ClaudeRand";
+
+    /// Schalter in den Einstellungen. Aus heisst dasselbe wie "Deaktiviert" im Task-Manager:
+    /// Der Eintrag selbst bleibt, deshalb schaltet ein Update den Autostart nicht wieder ein
+    public static bool Autostart
+    {
+        get
+        {
+            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKeyPath))
+            {
+                string run = k == null ? null : k.GetValue(RunName) as string;
+                if (run == null || !Same(run.Trim('"'), Application.ExecutablePath)) return false;
+            }
+            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(ApprovedKeyPath))
+            {
+                byte[] b = k == null ? null : k.GetValue(RunName) as byte[];
+                return b == null || b.Length == 0 || (b[0] & 1) == 0; // ungerade: deaktiviert
+            }
+        }
+        set
+        {
+            if (value)
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKeyPath))
+                    k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
+                ForgetDisabled();
+                return;
+            }
+            var b = new byte[12]; // 3 und der Zeitpunkt, so wie es der Task-Manager schreibt
+            b[0] = 3;
+            BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(b, 4);
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(ApprovedKeyPath))
+                k.SetValue(RunName, b, RegistryValueKind.Binary);
+        }
+    }
+
+    static void ForgetDisabled()
+    {
+        using (RegistryKey k = Registry.CurrentUser.OpenSubKey(ApprovedKeyPath, true))
+            if (k != null) k.DeleteValue(RunName, false);
+    }
 
     /// Traegt den automatischen Start mit Windows ein (sichtbar unter Task-Manager > Autostart).
     static void WriteAutostart()
@@ -2503,6 +2561,7 @@ static class Setup
         if (test) return;
         using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKeyPath, true))
             if (k != null) k.DeleteValue(RunName, false);
+        ForgetDisabled();
     }
 
     // ---- Hilfen ---------------------------------------------------------------

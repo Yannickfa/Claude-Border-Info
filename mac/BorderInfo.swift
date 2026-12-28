@@ -10,6 +10,7 @@
 import AppKit
 import Carbon.HIToolbox
 import CryptoKit
+import ServiceManagement
 
 struct Problem: LocalizedError {
     let text: String
@@ -1446,6 +1447,8 @@ enum L {
         "allScreens": ["Alle Bildschirme", "All screens", "Tous les écrans", "Tutti gli schermi", "Todas las pantallas"],
         "screenNo": ["Bildschirm {0}", "Screen {0}", "Écran {0}", "Schermo {0}", "Pantalla {0}"],
         "preview": ["Vorschau", "Preview", "Aperçu", "Anteprima", "Vista previa"],
+        "autostart": ["Autostart", "Open at login", "Ouvrir au démarrage", "Apri al login", "Abrir al iniciar"],
+        "autostartBlocked": ["In den Systemeinstellungen ausgeschaltet. Schalte dort unter Anmeldeobjekte Claude Border Info ein.", "Turned off in System Settings. Turn on Claude Border Info there under Login Items.", "Désactivé dans les Réglages Système. Activez-y Claude Border Info sous Ouverture.", "Disattivato in Impostazioni di Sistema. Attiva lì Claude Border Info in Elementi login.", "Desactivado en Ajustes del Sistema. Activa allí Claude Border Info en Ítems de inicio."],
         "cloud": ["Cloud-Sitzungen", "Cloud sessions", "Sessions cloud", "Sessioni cloud", "Sesiones en la nube"],
         "on": ["An", "On", "Activé", "Attivo", "Activado"],
         "off": ["Aus", "Off", "Désactivé", "Disattivo", "Desactivado"],
@@ -1787,12 +1790,13 @@ final class MenuPanel: ClaudePanel {
     private let hotkey: Hotkey, cloud: Cloud
     private let check = ClaudeButton(main: true), settings = ClaudeButton(), quit = ClaudeButton()
     private let language = ClaudeButton(), keys = ClaudeButton(), screenButton = ClaudeButton(), preview = ClaudeButton(),
-                cloudButton = ClaudeButton(), saveButton = ClaudeButton(), back = ClaudeButton(), removeButton = ClaudeButton()
+                autostartButton = ClaudeButton(), cloudButton = ClaudeButton(), saveButton = ClaudeButton(), back = ClaudeButton(), removeButton = ClaudeButton()
     private let logo = LogoButton()
-    private let labels = (0..<5).map { _ in ClaudePanel.label(.systemFont(ofSize: 13), Theme.ink) }
+    private let labels = (0..<6).map { _ in ClaudePanel.label(.systemFont(ofSize: 13), Theme.ink) }
     private let hint = ClaudePanel.label(.systemFont(ofSize: 12), Theme.gray)
     private let link = NSTextField()
     private var status = "", problem = "" // problem: Meldung in den Einstellungen
+    private var autostart = Setup.Autostart.on // nur beim Oeffnen gelesen, nicht jede Sekunde
     private var refresh: Timer?
     private var inSettings = false, checking = false, recording = false, closed = false
 
@@ -1801,15 +1805,16 @@ final class MenuPanel: ClaudePanel {
         self.cloud = cloud
         super.init(370, 250)
         put(check, 16, 134, 338, 36)
-        for (i, l) in labels.enumerated() { put(l, 16, [80, 120, 160, 200, 238][i], i == 2 ? 88 : i == 4 ? 338 : 150, 18) }
+        for (i, l) in labels.enumerated() { put(l, 16, [80, 120, 160, 200, 240, 278][i], i == 2 ? 88 : i == 5 ? 338 : 150, 18) }
         put(language, 170, 72, 184, 32)
         put(keys, 170, 112, 184, 32)
         put(screenButton, 106, 152, 138, 32)
         put(preview, 250, 152, 104, 32)
-        put(cloudButton, 170, 192, 184, 32)
-        put(link, 16, 262, 226, 24)
-        put(saveButton, 250, 258, 104, 32)
-        put(hint, 16, 298, 338, 64)
+        put(autostartButton, 170, 192, 184, 32)
+        put(cloudButton, 170, 232, 184, 32)
+        put(link, 16, 302, 226, 24)
+        put(saveButton, 250, 298, 104, 32)
+        put(hint, 16, 338, 338, 64)
         link.font = .systemFont(ofSize: 12)
         link.usesSingleLineMode = true
         link.cell?.isScrollable = true
@@ -1833,6 +1838,7 @@ final class MenuPanel: ClaudePanel {
         }
         screenButton.onClick = { [weak self] in self?.chooseScreen() }
         preview.onClick = { [weak self] in self?.stopRecording(); self?.onPreview?() }
+        autostartButton.onClick = { [weak self] in self?.toggleAutostart() }
         cloudButton.onClick = { [weak self] in self?.chooseCloud() }
         saveButton.onClick = { [weak self] in _ = self?.saveLink() }
 
@@ -1849,15 +1855,16 @@ final class MenuPanel: ClaudePanel {
         stopRecording()
         inSettings = toSettings
         problem = ""
+        if inSettings { autostart = Setup.autostart }
         // Nur hier fuellen, damit Getipptes nicht verloren geht
         link.stringValue = Config.current.cloudHost == "" ? "" : "https://" + Config.current.cloudHost
-        let height = inSettings ? 416.0 : 250.0, bottom = height - 48
+        let height = inSettings ? 456.0 : 250.0, bottom = height - 48
         setHeight(height)
         put(logo, 16, bottom, 32, 32)
         for b in [quit, removeButton] { put(b, 58, bottom, 146, 32) }
         for b in [settings, back] { put(b, 214, bottom, 140, 32) }
         for v in [info, check, settings, quit] as [NSView] { v.isHidden = inSettings }
-        for v in labels + [language, keys, screenButton, preview, cloudButton, link, saveButton, hint, back, removeButton] as [NSView] {
+        for v in labels + [language, keys, screenButton, preview, autostartButton, cloudButton, link, saveButton, hint, back, removeButton] as [NSView] {
             v.isHidden = !inSettings
         }
         makeFirstResponder(inSettings ? back : check)
@@ -1875,11 +1882,13 @@ final class MenuPanel: ClaudePanel {
         quit.title = L.t("quit")
         back.title = L.t("back")
         removeButton.title = L.t("remove") + " …"
-        for (l, k) in zip(labels, ["language", "hotkey", "screen", "cloud", "link"]) { l.stringValue = L.t(k) }
+        for (l, k) in zip(labels, ["language", "hotkey", "screen", "autostart", "cloud", "link"]) { l.stringValue = L.t(k) }
         language.title = L.codes.firstIndex(of: c.language).map { L.names[$0] } ?? L.t("auto")
         keys.title = recording ? L.t("press") : Hotkey.name(c.mods, c.key)
         screenButton.title = Screens.text()
         preview.title = L.t("preview")
+        autostartButton.title = L.t(autostart == .on ? "on" : "off")
+        autostartButton.setAccessibilityLabel(L.t("autostart") + ": " + autostartButton.title) // "An" steht hier zweimal
         cloudButton.title = L.t(c.cloudOn ? "on" : "off")
         saveButton.title = L.t("save")
         logo.setAccessibilityLabel("GitHub")
@@ -1946,6 +1955,18 @@ final class MenuPanel: ClaudePanel {
                 item(Screens.id(s), L.t("screenNo", String(i + 1)) + " (" + s.localizedName + ")", on.contains(Screens.id(s)))
             }, screenButton)
         } while clicked && !closed
+    }
+
+    private func toggleAutostart() {
+        stopRecording()
+        problem = ""
+        do {
+            try Setup.setAutostart(autostart != .on)
+            autostart = Setup.autostart
+            // Was in den Systemeinstellungen aus ist, kann nur der Nutzer dort wieder einschalten
+            if autostart == .blocked { problem = L.t("autostartBlocked") }
+        } catch { problem = L.t("saveFailed") + " " + error.localizedDescription }
+        fill()
     }
 
     private func chooseCloud() {
@@ -2301,12 +2322,31 @@ enum Setup {
     }
 
     /// Autostart, sichtbar in den Systemeinstellungen unter Allgemein > Anmeldeobjekte
-    private static func writeAgent(_ exe: String) throws {
-        let p: [String: Any] = ["Label": Program.label, "ProgramArguments": [exe], "RunAtLoad": true,
+    /// Ob er an ist, bleibt bei einem Update erhalten
+    private static func writeAgent(_ exe: String, on: Bool? = nil) throws {
+        let p: [String: Any] = ["Label": Program.label, "ProgramArguments": [exe], "RunAtLoad": on ?? runAtLoad ?? true,
                                 "ProcessType": "Interactive", "LimitLoadToSessionType": "Aqua",
                                 "AssociatedBundleIdentifiers": Program.label]
         try FileManager.default.createDirectory(atPath: (agent as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try writeFile(agent, PropertyListSerialization.data(fromPropertyList: p, format: .xml, options: 0), mode: 0o644)
+    }
+
+    /// blocked: vom Nutzer in den Systemeinstellungen ausgeschaltet
+    enum Autostart { case on, off, blocked }
+
+    /// nil: keine Autostart-Datei
+    private static var runAtLoad: Bool? { NSDictionary(contentsOfFile: agent)?["RunAtLoad"] as? Bool }
+
+    static var autostart: Autostart {
+        guard runAtLoad == true else { return .off }
+        if #available(macOS 13, *), !Program.test,
+           SMAppService.statusForLegacyPlist(at: URL(fileURLWithPath: agent)) == .requiresApproval { return .blocked }
+        return .on
+    }
+
+    /// Die Datei bleibt auch ausgeschaltet liegen: An ihr erkennt das Setup die installierte App
+    static func setAutostart(_ on: Bool) throws {
+        try writeAgent(exe(installedApp ?? real(Bundle.main.bundlePath)), on: on)
     }
 
     @MainActor static func confirm(_ text: String, _ yes: String) -> Bool {

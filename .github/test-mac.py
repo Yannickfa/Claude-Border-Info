@@ -418,7 +418,29 @@ helper("key", 8, "ctrl", "alt")
 wait("Tastenkombination oeffnet das Menue", menu)
 click(284, 218)
 shot("3-einstellungen")
-check(menu() and menu()[4] == 416, "Einstellungen offen")
+check(menu() and menu()[4] == 456, "Einstellungen offen")
+
+
+def autostart():
+    with open(real + "/Library/LaunchAgents/io.github.yannickfa.claude-border-info.plist", "rb") as f:
+        return plistlib.load(f)["RunAtLoad"]
+
+
+check(autostart() is True, "Autostart ist nach der Installation an")
+click(262, 208)
+shot("3b-autostart-aus")
+check(autostart() is False, "Autostart ausgeschaltet")
+check(run(loaded + EXE, "--install", "--quiet")[0] == 0 and autostart() is False, "Autostart bleibt beim Aktualisieren aus")
+wait("laeuft nach dem Aktualisieren", lambda: len(pids(installed + EXE)) == 1)
+time.sleep(2)
+run(installed + EXE)
+wait("Menue wieder offen", menu)
+time.sleep(0.5)
+click(284, 218)
+shot("3c-autostart-aus")
+click(262, 208)
+shot("3d-autostart-an")
+check(autostart() is True, "Autostart wieder eingeschaltet")
 click(300, 168)
 wait("Vorschau zeigt den Rand", lambda: border() == "orange", 3)
 shot("4-vorschau")
@@ -439,7 +461,7 @@ check(len(windows()) > before, "die Liste geht nach dem Klick wieder auf")
 helper("key", 53)
 time.sleep(0.7)
 print("INFO Fenster:", windows())
-check(menu() and menu()[4] == 416 and len(windows()) == before, "Esc schliesst nur die Liste")
+check(menu() and menu()[4] == 456 and len(windows()) == before, "Esc schliesst nur die Liste")
 
 click(262, 128)  # neue Tastenkombination aufnehmen
 shot("5-tasten")
@@ -452,11 +474,11 @@ link = "beispiel-default-rtdb.europe-west1.firebasedatabase.app"
 
 def paste(text):
     subprocess.run(["pbcopy"], input=text, text=True, check=True)
-    click(100, 274)
+    click(100, 314)
     helper("key", 0, "cmd")
     helper("key", 9, "cmd")
     time.sleep(0.4)
-    click(302, 274)
+    click(302, 314)
 
 
 paste("https://example.com")
@@ -466,7 +488,7 @@ paste("https://%s/%s" % (link, CHANNEL[:-3]))
 check(not conf().get("cloudHost"), "unvollstaendiger Link wird abgelehnt")
 paste("https://%s/" % link)
 wait("Link gespeichert, Einfuegen mit Befehl+V geht", lambda: conf().get("cloudHost") == link, 3)
-click(262, 208)
+click(262, 248)
 shot("7-auswahl")
 helper("key", 125)
 helper("key", 36)

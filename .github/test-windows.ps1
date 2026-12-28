@@ -164,6 +164,20 @@ function EnterLink($text) {
     [System.Windows.Forms.SendKeys]::SendWait('{HOME}+{END}{DEL}' + $text); Start-Sleep -Milliseconds 300
 }
 
+# Aus schreibt dasselbe wie der Task-Manager: Eintrag bleibt, erstes Byte ist 3
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$approvedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+function Approved { (Get-ItemProperty $approvedKey -ErrorAction SilentlyContinue).ClaudeRand }
+Click 'Autostart: An'; Shot '2a-autostart-aus'
+Check ((Approved)[0] -eq 3 -and (Approved).Length -eq 12) 'Autostart ausgeschaltet'
+Check ((Get-ItemProperty $runKey).ClaudeRand -eq "`"$exe`"") 'Autostart-Eintrag bleibt dabei'
+Click 'Autostart: Aus'
+Check ($null -eq (Approved)) 'Autostart wieder eingeschaltet'
+Remove-ItemProperty $runKey ClaudeRand
+Click 'Autostart: Aus'
+Check ((Get-ItemProperty $runKey).ClaudeRand -eq "`"$exe`"") 'Fehlender Autostart-Eintrag wird nachgetragen'
+Click 'Autostart: An'   # bleibt aus bis zur Deinstallation
+
 Check (![Mouse]::Border()) 'Ohne Claude kein Rand'
 Click 'Vorschau'; Shot '2b-vorschau'
 Check ([Mouse]::Border() -and [Mouse]::Vis()) 'Vorschau zeigt den Rand, das Menue bleibt offen'
@@ -232,6 +246,7 @@ Get-Process BorderInfo | Stop-Process -Force
 $p = Start-Process "$root\dist\BorderInfo.exe" '/uninstall', '/quiet' -Wait -PassThru
 Check ($p.ExitCode -eq 0) 'Deinstallation'
 Check (!(Test-Path $dir)) 'Ordner entfernt'
+Check ($null -eq (Approved) -and $null -eq (Get-ItemProperty $runKey).ClaudeRand) 'Autostart entfernt'
 
 # ---- Umstieg von ClaudeRand.exe (bis 1.2.2) auf BorderInfo.exe ----
 # Den Austausch macht der echte Update-Code der 1.2.2: Er wartet 30 Sekunden und nimmt sonst alles zurueck
