@@ -54,10 +54,12 @@ Ohne Fenster: `"Claude Border Info.app/Contents/MacOS/ClaudeBorderInfo" --instal
 
 - nach Updates suchen
 - über das GitHub-Logo dieses Repo öffnen
-- in den **Einstellungen** die Sprache und die Tastenkombination ändern, den Bildschirm wählen und [Cloud-Sitzungen](#cloud-sitzungen) einschalten
+- in den **Einstellungen** die Sprache und die Tastenkombination ändern, den Bildschirm wählen, den Autostart ein- und ausschalten und [Cloud-Sitzungen](#cloud-sitzungen) einschalten
 - auf dem Mac die App beenden und in den Einstellungen entfernen
 
 Bei **Bildschirm** hakst du an, welche Bildschirme den Rand zeigen: alle, einen oder mehrere. Mindestens einer bleibt angehakt. **Vorschau** zeigt ihn dort 3 Sekunden lang, auch wenn Claude gerade nicht läuft. Die Nummern können von denen in den Einstellungen des Systems abweichen. Ist keiner der gewählten Bildschirme angeschlossen, erscheint der Rand auf allen.
+
+**Autostart** legt fest, ob Border Info von selbst startet, sobald du dich anmeldest. Ein Klick schaltet um, und bei Updates bleibt es dabei. Ausgeschaltet startest du es unter Windows mit einem Doppelklick auf `%USERPROFILE%\.claude-rand\BorderInfo.exe`, auf dem Mac über die App im Ordner `Programme`. Der Knopf zeigt auch an, wenn du den Autostart im Task-Manager oder in den Systemeinstellungen ausgeschaltet hast. Auf dem Mac musst du ihn dann auch dort wieder einschalten.
 
 Das Menü und das Update-Fenster gibt es auf Deutsch, Englisch, Französisch, Italienisch und Spanisch. Voreingestellt ist die Sprache des Systems, bei anderen Sprachen Englisch. Das Setup für Windows ist nur auf Deutsch.
 
@@ -135,7 +137,7 @@ Das Programm ist nicht signiert. Manche Virenscanner (z. B. Norton mit „IDP.Ge
 1. Stelle die Datei aus der Quarantäne wieder her und nimm den Ordner `%USERPROFILE%\.claude-rand` als Ausnahme auf (oder baue das Programm mit `build.ps1` selbst). Schalte den Virenscanner **nicht** ab.
 2. Starte das Setup danach erneut.
 
-Wenn der Rand zwar läuft, aber nicht automatisch mit Windows startet, hat der Scanner nur den Autostart-Eintrag verhindert. Trage ihn dann mit diesem Befehl in PowerShell nach (das lässt der Scanner meist zu):
+Wenn der Rand zwar läuft, aber nicht automatisch mit Windows startet und **Autostart** in den Einstellungen auf „Aus“ steht, schalte ihn dort ein. Bleibt er aus, hat der Scanner nur den Autostart-Eintrag verhindert. Trage ihn dann mit diesem Befehl in PowerShell nach (das lässt der Scanner meist zu):
 
 ```powershell
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ClaudeRand -Value "`"$env:USERPROFILE\.claude-rand\BorderInfo.exe`""
@@ -189,4 +191,4 @@ Erst das Release löst das Update-Fenster aus, ein Commit allein nicht. Betas we
 - Einstellungen: dort in `settings.json`
 - Hooks: `%USERPROFILE%\.claude\settings.json`, auf dem Mac `~/.claude/settings.json` (vor jeder Änderung wird daneben eine `.bak`-Kopie angelegt)
 - In der Cloud: `~/.claude/border-info` und Hooks in `~/.claude/settings.json` des Containers
-- Autostart: Verknüpfung `ClaudeRand` im Windows-Autostart-Ordner; auf dem Mac `~/Library/LaunchAgents/io.github.yannickfa.claude-border-info.plist`
+- Autostart: Eintrag `ClaudeRand` in der Registry unter `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; auf dem Mac `~/Library/LaunchAgents/io.github.yannickfa.claude-border-info.plist`
